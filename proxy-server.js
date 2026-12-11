@@ -1564,6 +1564,49 @@ const ADMIN_SUBSCRIPTION_PRODUCT_OPTIONS = {
   }
 };
 
+app.get('/admin/subscription-edit/options', async (req, res) => {
+  if (!requireAdminKey(req, res)) return;
+
+  try {
+    const subscriptions = await fetchActiveSealSubscriptions();
+    const studentMap = new Map();
+    for (const subscription of subscriptions) {
+      try {
+        const detail = await fetchSealSubscriptionDetail(subscription.id);
+        const item = (detail.items || [])[0];
+        if (!item) continue;
+        const properties = item.properties || [];
+        const studentName = `${getItemProperty(properties, 'Child First Name')} ${getItemProperty(properties, 'Child Last Name')}`.trim();
+        if (!studentName) continue;
+        const key = normalizeSearchText(studentName);
+        const current = studentMap.get(key) || { student_name: studentName, subscriptions: [] };
+        current.subscriptions.push({
+          subscription_id: String(detail.id || subscription.id),
+          product_title: item.title || '',
+          price: Number(item.price || 0),
+          variant_sku: item.variant_sku || '',
+          selling_plan_name: item.selling_plan_name || ''
+        });
+        studentMap.set(key, current);
+      } catch (err) {
+        console.error('Error reading admin subscription option for', subscription.id, err);
+      }
+    }
+
+    const students = Array.from(studentMap.values()).sort((a, b) =>
+      a.student_name.localeCompare(b.student_name, undefined, { sensitivity: 'base' })
+    );
+    return res.json({
+      success: true,
+      students,
+      target_products: Object.entries(ADMIN_SUBSCRIPTION_PRODUCT_OPTIONS).map(([key, option]) => ({ key, ...option }))
+    });
+  } catch (err) {
+    console.error('Admin subscription options error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to load student and subscription products.' });
+  }
+});
+
 app.get('/admin/subscription-edit', async (req, res) => {
   if (!requireAdminKey(req, res)) return;
 
