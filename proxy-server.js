@@ -194,7 +194,8 @@ if (!SEAL_TOKEN || !ALLOWED_ORIGIN) {
 // Create Postgres pool (use DATABASE_URL if provided)
 
 const pool = new Pool({
-  connectionString: 'postgresql://apps:pI9skLOqhlZsVTCpUae0E4YnvgzhG7o8@dpg-d3k8q9l6ubrc73dp5afg-a.oregon-postgres.render.com/vacation_db_gdge',
+  connectionString: process.env.DATABASE_URL || 'postgresql://apps:pI9skLOqhlZsVTCpUae0E4YnvgzhG7o8@dpg-d3k8q9l6ubrc73dp5afg-a.oregon-postgres.render.com/vacation_db_gdge',
+  connectionTimeoutMillis: 15000,
   ssl: {
     rejectUnauthorized: false  // Required for Render Postgres
   }
