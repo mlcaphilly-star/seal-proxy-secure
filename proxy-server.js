@@ -1555,13 +1555,12 @@ app.get('/admin/subscription-products', async (req, res) => {
 
 // -------------------- Admin Subscription Product Change --------------------
 const ADMIN_SUBSCRIPTION_PRODUCT_OPTIONS = {
-  intermediate: {
-    title: 'Cricket Coaching - Intermediate',
-    product_id: '8433048879275',
-    variant_id: '45227285610667',
-    sku: 'INTERMEDIATE',
-    price: 575
-  }
+  beginner_quarterly: { title: 'Cricket Coaching - Beginner', product_id: '8433048879275', variant_id: '45227285577899', sku: 'BEGINNER', price: 450, billing_interval: '3 month', selling_plan_id: '2112946347', program_level: 'coach-beginner' },
+  beginner_semiannual: { title: 'Cricket Coaching - Beginner', product_id: '8433048879275', variant_id: '45227285577899', sku: 'BEGINNER', price: 900, billing_interval: '6 month', selling_plan_id: '2112913579', program_level: 'coach-beginner' },
+  beginner_annual: { title: 'Cricket Coaching - Beginner', product_id: '8433048879275', variant_id: '45227285577899', sku: 'BEGINNER', price: 1800, billing_interval: '12 month', selling_plan_id: '2112880811', program_level: 'coach-beginner' },
+  intermediate_quarterly: { title: 'Cricket Coaching - Intermediate', product_id: '8433048879275', variant_id: '45227285610667', sku: 'INTERMEDIATE', price: 575, billing_interval: '3 month', selling_plan_id: '2112848043', program_level: 'coach-intermediate' },
+  intermediate_semiannual: { title: 'Cricket Coaching - Intermediate', product_id: '8433048879275', variant_id: '45227285610667', sku: 'INTERMEDIATE', price: 1100, billing_interval: '6 month', selling_plan_id: '2112815275', program_level: 'coach-intermediate' },
+  intermediate_annual: { title: 'Cricket Coaching - Intermediate', product_id: '8433048879275', variant_id: '45227285610667', sku: 'INTERMEDIATE', price: 2200, billing_interval: '12 month', selling_plan_id: '2112585899', program_level: 'coach-intermediate' }
 };
 
 app.get('/admin/subscription-edit/options', async (req, res) => {
@@ -1585,7 +1584,8 @@ app.get('/admin/subscription-edit/options', async (req, res) => {
           product_title: item.title || '',
           price: Number(item.price || 0),
           variant_sku: item.variant_sku || '',
-          selling_plan_name: item.selling_plan_name || ''
+          selling_plan_name: item.selling_plan_name || '',
+          billing_interval: detail.billing_interval || ''
         });
         studentMap.set(key, current);
       } catch (err) {
@@ -1692,8 +1692,12 @@ app.put('/admin/subscription-edit', async (req, res) => {
           title: target.title,
           sku: target.sku,
           price: target.price,
+          selling_plan_id: target.selling_plan_id,
           one_time: 0,
-          properties
+          properties: properties.map(property => ({
+            ...property,
+            value: String(property.key || '').trim().toLowerCase() === 'program level' ? target.program_level : property.value
+          }))
         }]
       })
     });

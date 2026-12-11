@@ -39,9 +39,9 @@
   </div>
 
   <div style="border:1px solid #ddd;border-radius:6px;padding:1rem;margin-bottom:1rem;">
-    <h2 style="font-size:1.25rem;margin:0 0 0.75rem;">Change Subscription Product</h2>
-    <p style="margin-top:0;">Choose a student, select the subscription product to change, preview the fee change, then submit.</p>
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:0.5rem;align-items:end;">
+    <h2 style="font-size:1.25rem;margin:0 0 0.75rem;">Change Subscription</h2>
+    <p style="margin-top:0;">Choose the new billing frequency and program level, preview the fee change, then submit.</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:0.5rem;align-items:end;">
       <div>
         <label for="subscriptionEditStudent" style="display:block;font-weight:600;margin-bottom:0.35rem;">Student Name</label>
         <select id="subscriptionEditStudent" style="width:100%;padding:0.55rem;border:1px solid #bbb;border-radius:4px;"><option value="">Enter admin key, then load students</option></select>
@@ -50,10 +50,8 @@
         <label for="subscriptionEditFrom" style="display:block;font-weight:600;margin-bottom:0.35rem;">Subscription Products - From</label>
         <select id="subscriptionEditFrom" disabled style="width:100%;padding:0.55rem;border:1px solid #bbb;border-radius:4px;"><option value="">Select a student first</option></select>
       </div>
-      <div>
-        <label for="subscriptionEditTo" style="display:block;font-weight:600;margin-bottom:0.35rem;">Subscription Products - Change To</label>
-        <select id="subscriptionEditTo" disabled style="width:100%;padding:0.55rem;border:1px solid #bbb;border-radius:4px;"><option value="">Load target products</option></select>
-      </div>
+      <div><label for="subscriptionEditFrequency" style="display:block;font-weight:600;margin-bottom:0.35rem;">Change Frequency</label><select id="subscriptionEditFrequency" disabled style="width:100%;padding:0.55rem;border:1px solid #bbb;border-radius:4px;"><option value="">Select frequency</option><option value="3 month">Quarterly</option><option value="6 month">Semi Annual</option><option value="12 month">Annual</option></select></div>
+      <div><label for="subscriptionEditProgram" style="display:block;font-weight:600;margin-bottom:0.35rem;">Change Program Level</label><select id="subscriptionEditProgram" disabled style="width:100%;padding:0.55rem;border:1px solid #bbb;border-radius:4px;"><option value="">Select program</option><option value="coach-beginner">Beginner</option><option value="coach-intermediate">Intermediate</option></select></div>
       <button id="loadSubscriptionEdit" type="button" style="padding:0.65rem 0.9rem;border:0;border-radius:4px;background:#2563eb;color:#fff;">Load Students</button>
     </div>
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.75rem;">
@@ -475,7 +473,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const adminStatus = document.getElementById("adminStatus");
   const subscriptionEditStudent = document.getElementById("subscriptionEditStudent");
   const subscriptionEditFrom = document.getElementById("subscriptionEditFrom");
-  const subscriptionEditTo = document.getElementById("subscriptionEditTo");
+  const subscriptionEditFrequency = document.getElementById("subscriptionEditFrequency");
+  const subscriptionEditProgram = document.getElementById("subscriptionEditProgram");
   const loadSubscriptionEdit = document.getElementById("loadSubscriptionEdit");
   const previewSubscriptionEdit = document.getElementById("previewSubscriptionEdit");
   const submitSubscriptionEdit = document.getElementById("submitSubscriptionEdit");
@@ -695,9 +694,9 @@ Relationship:`;
       if (!data.success) throw new Error(data.error || "Could not load subscription.");
       subscriptionEditOptions = data;
       subscriptionEditStudent.innerHTML = '<option value="">Select a student</option>' + (data.students || []).map((student, index) => `<option value="${index}">${escapeHtml(student.student_name)}</option>`).join('');
-      subscriptionEditTo.innerHTML = '<option value="">Select target product</option>' + (data.target_products || []).map(product => `<option value="${escapeHtml(product.key)}">${escapeHtml(product.title)} ($${escapeHtml(product.price)})</option>`).join('');
       subscriptionEditStudent.disabled = false;
-      subscriptionEditTo.disabled = false;
+      subscriptionEditFrequency.disabled = false;
+      subscriptionEditProgram.disabled = false;
       adminStatus.textContent = "Students and products loaded.";
     } catch (err) {
       adminStatus.textContent = err.message || "Could not load subscription.";
@@ -719,19 +718,23 @@ Relationship:`;
   subscriptionEditFrom.addEventListener("change", () => {
     const student = subscriptionEditOptions?.students?.[Number(subscriptionEditStudent.value)];
     selectedSubscriptionEdit = student?.subscriptions?.[Number(subscriptionEditFrom.value)] || null;
-    previewSubscriptionEdit.disabled = !selectedSubscriptionEdit || !subscriptionEditTo.value;
+    previewSubscriptionEdit.disabled = !selectedSubscriptionEdit || !subscriptionEditFrequency.value || !subscriptionEditProgram.value;
     submitSubscriptionEdit.disabled = true;
     subscriptionEditResult.innerHTML = "";
   });
 
-  subscriptionEditTo.addEventListener("change", () => {
-    previewSubscriptionEdit.disabled = !selectedSubscriptionEdit || !subscriptionEditTo.value;
+  function targetSubscriptionProduct() {
+    return subscriptionEditOptions?.target_products?.find(product => product.billing_interval === subscriptionEditFrequency.value && product.program_level === subscriptionEditProgram.value);
+  }
+  [subscriptionEditFrequency, subscriptionEditProgram].forEach(control => control.addEventListener("change", () => {
+    previewSubscriptionEdit.disabled = !selectedSubscriptionEdit || !targetSubscriptionProduct();
     submitSubscriptionEdit.disabled = true;
-  });
+  }));
 
   previewSubscriptionEdit.addEventListener("click", () => {
-    if (!selectedSubscriptionEdit || !subscriptionEditTo.value) return;
-    const target = subscriptionEditOptions.target_products.find(product => product.key === subscriptionEditTo.value);
+    if (!selectedSubscriptionEdit) return;
+    const target = targetSubscriptionProduct();
+    if (!target) return;
     const difference = Number(target.price) - Number(selectedSubscriptionEdit.price);
     subscriptionEditResult.innerHTML = `
       <div style="border:1px solid #ddd;padding:0.75rem;">
@@ -739,7 +742,8 @@ Relationship:`;
         <p><strong>Product From:</strong> ${escapeHtml(selectedSubscriptionEdit.product_title)} ($${escapeHtml(selectedSubscriptionEdit.price)})</p>
         <p><strong>Change To:</strong> ${escapeHtml(target.title)} ($${escapeHtml(target.price)})</p>
         <p><strong>Fee Change:</strong> ${difference >= 0 ? '+' : ''}$${difference.toFixed(2)} per billing cycle</p>
-        <p><strong>Program Level after change:</strong> <code>coach-intermediate</code></p>
+        <p><strong>Frequency after change:</strong> ${escapeHtml(target.billing_interval)}</p>
+        <p><strong>Program Level after change:</strong> <code>${escapeHtml(target.program_level)}</code></p>
         <p>All existing line item properties will be copied.</p>
         <label style="display:block;margin:0.75rem 0;font-weight:600;"><input id="confirmSubscriptionEdit" type="checkbox"> I understand this changes the recurring product and fee.</label>
       </div>`;
@@ -758,7 +762,7 @@ Relationship:`;
       const response = await fetch(buildUrl("/admin/subscription-edit"), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subscription_id: selectedSubscriptionEdit.subscription_id, target_product: subscriptionEditTo.value })
+        body: JSON.stringify({ subscription_id: selectedSubscriptionEdit.subscription_id, target_product: targetSubscriptionProduct()?.key })
       });
       const result = await response.json();
       if (!result.success) throw new Error(result.error || "Could not update subscription.");
