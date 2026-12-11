@@ -43,6 +43,11 @@ const getDateStringInTimeZone = (date, timeZone = 'America/New_York') => {
 const normalizeProductName = (value = '') =>
   String(value).trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ');
 
+const isWomensCricketProduct = (value = '') => {
+  const normalized = normalizeProductName(value);
+  return normalized.includes('women') && normalized.includes('cricket');
+};
+
 const normalizeSearchText = (value = '') =>
   String(value).trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -1545,6 +1550,129 @@ app.get('/admin/subscription-products', async (req, res) => {
   } catch (err) {
     console.error('Admin subscription products error:', err);
     return res.status(500).json({ success: false, error: 'Failed to load subscription products.' });
+  }
+});
+
+// -------------------- Admin Subscription Product Change --------------------
+const ADMIN_SUBSCRIPTION_PRODUCT_OPTIONS = {
+  intermediate: {
+    title: 'Cricket Coaching - Intermediate',
+    product_id: '8433048879275',
+    variant_id: '45227285610667',
+    sku: 'INTERMEDIATE',
+    price: 575
+  }
+};
+
+app.get('/admin/subscription-edit', async (req, res) => {
+  if (!requireAdminKey(req, res)) return;
+
+  const subscriptionId = String(req.query.subscription_id || '').trim();
+  const email = String(req.query.email || '').trim();
+  if (!subscriptionId && !email) {
+    return res.status(400).json({ success: false, error: 'Subscription ID or customer email is required.' });
+  }
+
+  try {
+    let subscription;
+    if (subscriptionId) {
+      subscription = await fetchSealSubscriptionDetail(subscriptionId);
+    } else {
+      const response = await fetch(`https://app.sealsubscriptions.com/shopify/merchant/api/subscriptions?query=${encodeURIComponent(email)}`, {
+        headers: { 'X-Seal-Token': SEAL_TOKEN, 'Content-Type': 'application/json' }
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `Seal subscription search failed with status ${response.status}`);
+      const subscriptions = (data.payload?.subscriptions || []).filter(isActiveSubscription);
+      if (subscriptions.length !== 1) {
+        return res.status(409).json({
+          success: false,
+          error: subscriptions.length
+            ? 'Multiple active subscriptions found. Search by subscription ID.'
+            : 'No active subscription found for that email.'
+        });
+      }
+      subscription = await fetchSealSubscriptionDetail(subscriptions[0].id);
+    }
+
+    return res.json({
+      success: true,
+      subscription: {
+        id: subscription.id,
+        email: subscription.email,
+        status: subscription.status,
+        items: subscription.items || []
+      },
+      target_products: Object.entries(ADMIN_SUBSCRIPTION_PRODUCT_OPTIONS).map(([key, option]) => ({ key, ...option }))
+    });
+  } catch (err) {
+    console.error('Admin subscription lookup error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to load subscription.' });
+  }
+});
+
+app.put('/admin/subscription-edit', async (req, res) => {
+  if (!requireAdminKey(req, res)) return;
+
+  const subscriptionId = String(req.body?.subscription_id || '').trim();
+  const targetKey = String(req.body?.target_product || '').trim();
+  const target = ADMIN_SUBSCRIPTION_PRODUCT_OPTIONS[targetKey];
+  if (!subscriptionId || !target) {
+    return res.status(400).json({ success: false, error: 'Subscription ID and a valid target product are required.' });
+  }
+
+  try {
+    const subscription = await fetchSealSubscriptionDetail(subscriptionId);
+    const currentItem = (subscription.items || [])[0];
+    if (!currentItem) {
+      return res.status(400).json({ success: false, error: 'The subscription has no editable item.' });
+    }
+
+    const properties = (currentItem.properties || []).map(property => ({
+      key: property.key,
+      value: String(property.key || '').trim().toLowerCase() === 'program level'
+        ? 'coach-intermediate'
+        : property.value
+    }));
+
+    const sealResponse = await fetch('https://app.sealsubscriptions.com/shopify/merchant/api/subscription', {
+      method: 'PUT',
+      headers: { 'X-Seal-Token': SEAL_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: subscriptionId,
+        action: 'edit_items',
+        edit_items: [{
+          id: currentItem.id,
+          product_id: target.product_id,
+          variant_id: target.variant_id,
+          quantity: currentItem.quantity,
+          title: target.title,
+          sku: target.sku,
+          price: target.price,
+          one_time: 0,
+          properties
+        }]
+      })
+    });
+    const result = await sealResponse.json();
+    if (!sealResponse.ok || result.success === false) {
+      throw new Error(result.error || `Seal update failed with status ${sealResponse.status}`);
+    }
+
+    const updated = await fetchSealSubscriptionDetail(subscriptionId);
+    return res.json({
+      success: true,
+      message: 'Subscription product updated and verified.',
+      subscription: {
+        id: updated.id,
+        email: updated.email,
+        status: updated.status,
+        items: updated.items || []
+      }
+    });
+  } catch (err) {
+    console.error('Admin subscription update error:', err);
+    return res.status(500).json({ success: false, error: err.message || 'Failed to update subscription.' });
   }
 });
 
@@ -4932,7 +5060,7 @@ app.post('/admin/coaching-waivers/:waiverId/test-payment', async (req, res) => {
   }
 });
 
-async function sendVacationConfirmationEmail(toEmail, updatedBillingAttempts) {
+async function sendVacationConfirmationEmail(toEmail, updatedBillingAttempts, vacation = {}) {
   const rowsHtml = updatedBillingAttempts.map(attempt => `
     <tr>
       <td>${attempt.original_date.slice(0,10)}</td>
@@ -4940,9 +5068,22 @@ async function sendVacationConfirmationEmail(toEmail, updatedBillingAttempts) {
     </tr>
   `).join('');
 
+  const calendarDays = vacation.calendar_days ?? vacation.number_of_days ?? '';
+  const holidayDays = vacation.holiday_days ?? 0;
+  const creditDays = vacation.shift_days ?? '';
+
   const html = `
     <p>Hi,</p>
-    <p>Your vacation request has been processed. Here are the updated billing attempts:</p>
+    <p>Your vacation request has been processed.</p>
+    <table border="1" cellpadding="5" cellspacing="0">
+      <tr><th align="left">Participant</th><td>${escapeHtml(vacation.child_name || '')}</td></tr>
+      <tr><th align="left">Product</th><td>${escapeHtml(vacation.product_title || '')}</td></tr>
+      <tr><th align="left">Vacation Dates</th><td>${escapeHtml(vacation.from_date || '')} to ${escapeHtml(vacation.to_date || '')}</td></tr>
+      <tr><th align="left">Calendar Days</th><td>${escapeHtml(calendarDays)}</td></tr>
+      <tr><th align="left">Holiday Closure Days</th><td>${escapeHtml(holidayDays)}</td></tr>
+      <tr><th align="left">Credit Days</th><td>${escapeHtml(creditDays)}</td></tr>
+    </table>
+    <p>Here are the updated billing attempts:</p>
     <table border="1" cellpadding="5" cellspacing="0">
       <tr>
         <th>Original Date</th>
@@ -5076,27 +5217,6 @@ app.post('/vacation-request', async (req, res) => {
   }
 
   try {
-    const holidayResult = await pool.query(`
-      SELECT id, name, from_date::text, to_date::text
-      FROM holidays
-      WHERE from_date <= $2::date
-        AND to_date >= $1::date
-      ORDER BY from_date, name
-    `, [from_date, to_date]);
-    const calculation = getHolidayCalculation(from_date, to_date, holidayResult.rows);
-
-    if (calculation.shift_days < 21) {
-      return res.status(400).json({
-        success: false,
-        error: `Vacation must include at least 21 non-holiday days. Your selected dates contain ${calculation.calendar_days} calendar days, including ${calculation.holiday_days} holiday days, leaving ${calculation.shift_days} credit days.`,
-        calculation
-      });
-    }
-
-    const requestedShiftDays = calculation.calendar_days;
-    const holidayDaysExcluded = calculation.holiday_days;
-    const effectiveShiftDays = calculation.shift_days;
-
     // 1) Fetch subscription details from Seal
     const sealRes = await fetch(`https://app.sealsubscriptions.com/shopify/merchant/api/subscription?id=${encodeURIComponent(subscription_id)}`, {
       headers: { 'X-Seal-Token': SEAL_TOKEN, 'Content-Type': 'application/json' }
@@ -5113,6 +5233,35 @@ app.post('/vacation-request', async (req, res) => {
     const subscriptionItems = subscriptionData.payload?.items || [];
     const productTitle = subscriptionItems[0]?.title || '';
     const customerEmail = subscriptionData.payload?.email;
+
+    const holidayResult = await pool.query(`
+      SELECT id, name, from_date::text, to_date::text
+      FROM holidays
+      WHERE from_date <= $2::date
+        AND to_date >= $1::date
+      ORDER BY from_date, name
+    `, [from_date, to_date]);
+    const holidayCalculation = getHolidayCalculation(from_date, to_date, holidayResult.rows);
+    const calculation = isWomensCricketProduct(productTitle)
+      ? {
+          ...holidayCalculation,
+          holiday_days: 0,
+          shift_days: holidayCalculation.calendar_days,
+          holidays: []
+        }
+      : holidayCalculation;
+
+    if (calculation.shift_days < 21) {
+      return res.status(400).json({
+        success: false,
+        error: `Vacation must include at least 21 credit days. Your selected dates contain ${calculation.calendar_days} calendar days, including ${calculation.holiday_days} holiday days, leaving ${calculation.shift_days} credit days.`,
+        calculation
+      });
+    }
+
+    const requestedShiftDays = calculation.calendar_days;
+    const holidayDaysExcluded = calculation.holiday_days;
+    const effectiveShiftDays = calculation.shift_days;
 
     // 2) Compute firstBillingAttemptDate based on unpaid/future attempts
     let firstBillingAttemptDate = null;

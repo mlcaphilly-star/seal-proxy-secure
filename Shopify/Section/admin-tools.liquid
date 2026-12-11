@@ -38,6 +38,23 @@
     <span id="keyStatus" style="margin-left:0.75rem;font-weight:600;"></span>
   </div>
 
+  <div style="border:1px solid #ddd;border-radius:6px;padding:1rem;margin-bottom:1rem;">
+    <h2 style="font-size:1.25rem;margin:0 0 0.75rem;">Change Subscription Product</h2>
+    <p style="margin-top:0;">Load an active Seal subscription, review its properties, then update the product and program level.</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:0.5rem;align-items:end;">
+      <div>
+        <label for="subscriptionEditEmail" style="display:block;font-weight:600;margin-bottom:0.35rem;">Customer Email</label>
+        <input id="subscriptionEditEmail" type="email" placeholder="parent@example.com" style="width:100%;padding:0.55rem;border:1px solid #bbb;border-radius:4px;">
+      </div>
+      <div>
+        <label for="subscriptionEditId" style="display:block;font-weight:600;margin-bottom:0.35rem;">Or Subscription ID</label>
+        <input id="subscriptionEditId" type="text" placeholder="7144273" style="width:100%;padding:0.55rem;border:1px solid #bbb;border-radius:4px;">
+      </div>
+      <button id="loadSubscriptionEdit" type="button" style="padding:0.65rem 0.9rem;border:0;border-radius:4px;background:#2563eb;color:#fff;">Load Subscription</button>
+    </div>
+    <div id="subscriptionEditResult" style="margin-top:1rem;overflow-x:auto;"></div>
+  </div>
+
   <div style="display:flex;flex-direction:column;gap:1rem;">
     <div style="border:1px solid #ddd;border-radius:6px;padding:1rem;">
       <h2 style="font-size:1.25rem;margin:0 0 0.75rem;">Reports</h2>
@@ -448,6 +465,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const saveAdminKey = document.getElementById("saveAdminKey");
   const keyStatus = document.getElementById("keyStatus");
   const adminStatus = document.getElementById("adminStatus");
+  const subscriptionEditEmail = document.getElementById("subscriptionEditEmail");
+  const subscriptionEditId = document.getElementById("subscriptionEditId");
+  const loadSubscriptionEdit = document.getElementById("loadSubscriptionEdit");
+  const subscriptionEditResult = document.getElementById("subscriptionEditResult");
   const reportProduct = document.getElementById("reportProduct");
   const bulkProduct = document.getElementById("bulkProduct");
   const loadProducts = document.getElementById("loadProducts");
@@ -652,6 +673,81 @@ Relationship:`;
     }
     return url.toString();
   }
+
+  function renderSubscriptionEdit(data) {
+    const subscription = data.subscription || {};
+    const item = (subscription.items || [])[0] || {};
+    const properties = item.properties || [];
+    subscriptionEditResult.innerHTML = `
+      <div style="border:1px solid #ddd;padding:0.75rem;margin-bottom:0.75rem;">
+        <strong>Subscription:</strong> ${escapeHtml(subscription.id)} &nbsp;
+        <strong>Email:</strong> ${escapeHtml(subscription.email || '')} &nbsp;
+        <strong>Status:</strong> ${escapeHtml(subscription.status || '')}
+      </div>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:0.75rem;">
+        <thead><tr style="background:#f3f4f6;">
+          <th style="border:1px solid #ddd;padding:0.5rem;text-align:left;">Current Product</th>
+          <th style="border:1px solid #ddd;padding:0.5rem;text-align:left;">SKU</th>
+          <th style="border:1px solid #ddd;padding:0.5rem;text-align:left;">Price</th>
+          <th style="border:1px solid #ddd;padding:0.5rem;text-align:left;">Selling Plan</th>
+        </tr></thead>
+        <tbody><tr>
+          <td style="border:1px solid #ddd;padding:0.5rem;">${escapeHtml(item.title || '')}</td>
+          <td style="border:1px solid #ddd;padding:0.5rem;">${escapeHtml(item.variant_sku || '')}</td>
+          <td style="border:1px solid #ddd;padding:0.5rem;">$${escapeHtml(item.price || '')}</td>
+          <td style="border:1px solid #ddd;padding:0.5rem;">${escapeHtml(item.selling_plan_name || '')}</td>
+        </tr></tbody>
+      </table>
+      <h3 style="font-size:1rem;margin:0.75rem 0 0.5rem;">Copied Properties</h3>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:0.75rem;">
+        <tbody>${properties.map(property => `<tr><th style="border:1px solid #ddd;padding:0.5rem;text-align:left;">${escapeHtml(property.key)}</th><td style="border:1px solid #ddd;padding:0.5rem;">${escapeHtml(property.value)}</td></tr>`).join('')}</tbody>
+      </table>
+      <p><strong>Target:</strong> Cricket Coaching - Intermediate, $575 quarterly, Program Level <code>coach-intermediate</code>.</p>
+      <label style="display:block;margin:0.75rem 0;font-weight:600;"><input id="confirmSubscriptionEdit" type="checkbox"> I understand this changes the recurring product and price.</label>
+      <button id="applySubscriptionEdit" type="button" style="padding:0.65rem 0.9rem;border:0;border-radius:4px;background:#b91c1c;color:#fff;">Update Subscription</button>
+    `;
+    document.getElementById("applySubscriptionEdit").addEventListener("click", async () => {
+      if (!document.getElementById("confirmSubscriptionEdit").checked) {
+        adminStatus.textContent = "Confirm the recurring product and price change first.";
+        return;
+      }
+      if (!requireKey()) return;
+      adminStatus.textContent = "Updating subscription...";
+      try {
+        const response = await fetch(buildUrl("/admin/subscription-edit"), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ subscription_id: subscription.id, target_product: "intermediate" })
+        });
+        const result = await response.json();
+        if (!result.success) throw new Error(result.error || "Could not update subscription.");
+        adminStatus.textContent = "Subscription updated and verified.";
+        renderSubscriptionEdit(result);
+      } catch (err) {
+        adminStatus.textContent = err.message || "Could not update subscription.";
+      }
+    });
+  }
+
+  loadSubscriptionEdit.addEventListener("click", async () => {
+    if (!requireKey()) return;
+    const subscriptionId = subscriptionEditId.value.trim();
+    const email = subscriptionEditEmail.value.trim();
+    if (!subscriptionId && !email) {
+      adminStatus.textContent = "Enter a customer email or subscription ID.";
+      return;
+    }
+    adminStatus.textContent = "Loading subscription...";
+    try {
+      const data = await (await fetch(buildUrl("/admin/subscription-edit", { subscription_id: subscriptionId, email }))).json();
+      if (!data.success) throw new Error(data.error || "Could not load subscription.");
+      renderSubscriptionEdit(data);
+      adminStatus.textContent = "Subscription loaded.";
+    } catch (err) {
+      adminStatus.textContent = err.message || "Could not load subscription.";
+      subscriptionEditResult.innerHTML = "";
+    }
+  });
 
   function escapeHtml(value) {
     return String(value || "").replace(/[&<>"']/g, char => ({
@@ -909,6 +1005,7 @@ Relationship:`;
         enrollmentReportDateValue(attempt.date) > enrollmentReportDateValue(periodStart)
       );
       const vacations = enrollmentVacationsForAttempt(enrollment, nextAttempt, periodStart);
+      const calendarDays = vacations.reduce((total, vacation) => total + Number(vacation.calendar_days ?? vacation.number_of_days ?? (Number(vacation.shift_days || 0) + Number(vacation.holiday_days || 0))), 0);
       const vacationDays = vacations.reduce((total, vacation) => total + Number(vacation.shift_days || 0), 0);
       const holidayDays = vacations.reduce((total, vacation) => total + Number(vacation.holiday_days || 0), 0);
       const periodEnd = nextAttempt
@@ -924,8 +1021,9 @@ Relationship:`;
           <td style="border:1px solid #ddd;padding:0.5rem;">${escapeHtml(enrollmentReportAmount(payment.amount || enrollment.next_payment_amount))}</td>
           <td style="border:1px solid #ddd;padding:0.5rem;">${vacations.map(v => escapeHtml(formatEnrollmentReportDate(v.from_date))).join("<br>")}</td>
           <td style="border:1px solid #ddd;padding:0.5rem;">${vacations.map(v => escapeHtml(formatEnrollmentReportDate(v.to_date))).join("<br>")}</td>
-          <td style="border:1px solid #ddd;padding:0.5rem;">${vacationDays || 0}</td>
+          <td style="border:1px solid #ddd;padding:0.5rem;">${calendarDays || 0}</td>
           <td style="border:1px solid #ddd;padding:0.5rem;">${holidayDays || 0}</td>
+          <td style="border:1px solid #ddd;padding:0.5rem;">${vacationDays || 0}</td>
           <td style="border:1px solid #ddd;padding:0.5rem;">${escapeHtml(formatEnrollmentReportDate(nextAttempt?.date))}</td>
         </tr>`;
     }).join("");
@@ -934,9 +1032,9 @@ Relationship:`;
       <div style="overflow-x:auto;margin:0.5rem 0 1rem;">
         <table style="width:100%;min-width:980px;border-collapse:collapse;">
           <thead>
-            <tr><th colspan="10" style="border:1px solid #111827;padding:0.6rem;text-align:left;background:#1f2937;color:#fff;">${escapeHtml(enrollment.product_title || "Payment History")}</th></tr>
+            <tr><th colspan="11" style="border:1px solid #111827;padding:0.6rem;text-align:left;background:#1f2937;color:#fff;">${escapeHtml(enrollment.product_title || "Payment History")}</th></tr>
             <tr style="background:#f3f4f6;">
-              ${["Order #", "Payment Date", "Period Start Date", "Period End Date", "Payment Amount", "Vacation From", "Vacation To", "# of Days", "Holiday Days", "Next Payment Date"]
+              ${["Order #", "Payment Date", "Period Start Date", "Period End Date", "Payment Amount", "Vacation From", "Vacation To", "Calendar Days", "Holiday Closure Days", "Credit Days", "Next Payment Date"]
                 .map(label => `<th style="border:1px solid #ddd;padding:0.5rem;text-align:left;white-space:nowrap;">${label}</th>`).join("")}
             </tr>
           </thead>
@@ -1225,7 +1323,34 @@ Relationship:`;
     `;
   }
 
-  function renderEnrollmentPreview(data, customerEmail) {
+  function renderEnrollmentHolidaySchedule(holidays) {
+    return `
+      <div style="border:1px solid #ddd;border-radius:6px;padding:1rem;margin:0 0 1rem;">
+        <h3 style="font-size:1.05rem;margin:0 0 0.75rem;">Holidays Schedule</h3>
+        <table style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr style="background:#f3f4f6;">
+              <th style="border:1px solid #ddd;padding:0.5rem;text-align:left;">Holiday Name</th>
+              <th style="border:1px solid #ddd;padding:0.5rem;text-align:left;">From Date</th>
+              <th style="border:1px solid #ddd;padding:0.5rem;text-align:left;">To Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${(holidays || []).map(holiday => `
+              <tr>
+                <td style="border:1px solid #ddd;padding:0.5rem;">${escapeHtml(holiday.name)}</td>
+                <td style="border:1px solid #ddd;padding:0.5rem;">${escapeHtml(holiday.from_date)}</td>
+                <td style="border:1px solid #ddd;padding:0.5rem;">${escapeHtml(holiday.to_date)}</td>
+              </tr>
+            `).join("") || '<tr><td colspan="3" style="border:1px solid #ddd;padding:0.5rem;">No holiday closures configured.</td></tr>'}
+          </tbody>
+        </table>
+        <p style="margin-bottom:0;"><strong>If a vacation overlaps a holiday closure, those closure days are excluded from vacation credit.</strong></p>
+      </div>
+    `;
+  }
+
+  function renderEnrollmentPreview(data, customerEmail, holidays = []) {
     const enrollments = (data.enrollments || []).filter(row =>
       String(row.status || "").toUpperCase() === "ACTIVE"
     );
@@ -1244,6 +1369,7 @@ Relationship:`;
 
     enrollmentPreviewResults.innerHTML = `
       <h3 style="font-size:1.05rem;margin:0 0 0.75rem;">My Enrollments Preview</h3>
+      ${renderEnrollmentHolidaySchedule(holidays)}
       <table style="width:100%;border-collapse:collapse;">
         ${groups.map(renderEnrollmentPreviewGroup).join("")}
       </table>
@@ -1792,12 +1918,17 @@ Relationship:`;
     enrollmentPreviewResults.innerHTML = "";
 
     try {
-      const response = await fetch(buildPublicUrl("/enrollments", { email }));
+      const [response, holidayResponse] = await Promise.all([
+        fetch(buildPublicUrl("/enrollments", { email })),
+        fetch(buildPublicUrl("/holidays"))
+      ]);
       const data = await response.json();
+      const holidayData = await holidayResponse.json();
       if (!data.success) throw new Error(data.error || "Could not load enrollments.");
+      if (!holidayData.success) throw new Error(holidayData.error || "Could not load holiday schedule.");
 
       adminStatus.textContent = "Enrollment preview loaded.";
-      renderEnrollmentPreview(data, email);
+      renderEnrollmentPreview(data, email, holidayData.holidays || []);
     } catch (err) {
       adminStatus.textContent = err.message || "Could not load enrollment preview.";
     }
