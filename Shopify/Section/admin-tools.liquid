@@ -1747,6 +1747,9 @@ Relationship:`;
         yearCell.textContent = "Year Total";
         header.appendChild(yearCell);
         const subheader = thead.insertRow();
+        const subheaderSpacer = document.createElement("th");
+        subheaderSpacer.textContent = "";
+        subheader.appendChild(subheaderSpacer);
         report.months.forEach(() => report.groups.concat(["Total"]).forEach(label => {
           const cell = document.createElement("th");
           cell.textContent = label;
