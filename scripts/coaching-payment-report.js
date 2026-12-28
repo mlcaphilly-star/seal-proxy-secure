@@ -182,12 +182,16 @@ async function buildCoachingPaymentReport(year = 2027) {
     });
     if (!tokenRaw.ok) throw Error('PayPal authentication failed');
     const token = await tokenRaw.json();
-    const end = asOf.toISOString();
-    const startDate = previousYear + '-01-01T00:00:00-05:00';
-    const paypalUrl = paypalBase + '/v1/reporting/transactions?start_date=' +
-      encodeURIComponent(new Date(startDate).toISOString()) + '&end_date=' + encodeURIComponent(end) + '&page_size=100';
-    const paypalResponse = await request(paypalUrl, {Authorization: 'Bearer ' + token.access_token, Accept: 'application/json'});
-    for (const tx of (paypalResponse.body.transaction_details || [])) {
+    // PayPal limits Transaction Search to a short date window. Query in
+    // 30-day windows so a full previous/current-year report is reliable.
+    const rangeStart = new Date(previousYear + '-01-01T00:00:00-05:00');
+    const rangeEnd = asOf;
+    for (let windowStart = rangeStart; windowStart < rangeEnd;) {
+      const windowEnd = new Date(Math.min(windowStart.getTime() + 30 * 24 * 60 * 60 * 1000, rangeEnd.getTime()));
+      const paypalUrl = paypalBase + '/v1/reporting/transactions?start_date=' +
+        encodeURIComponent(windowStart.toISOString()) + '&end_date=' + encodeURIComponent(windowEnd.toISOString()) + '&page_size=100';
+      const paypalResponse = await request(paypalUrl, {Authorization: 'Bearer ' + token.access_token, Accept: 'application/json'});
+      for (const tx of (paypalResponse.body.transaction_details || [])) {
       const info = tx.transaction_info || {};
       if (String(info.transaction_status || '').toUpperCase() !== 'S') continue;
       const amount = Number(info.transaction_amount?.value);
@@ -198,6 +202,8 @@ async function buildCoachingPaymentReport(year = 2027) {
       add(actual[2], paidAt, cents(amount));
       add(previousActual[2], paidAt, cents(amount), previousYear);
       add(paypalLanePaid, paidAt, cents(amount));
+      }
+      windowStart = windowEnd;
     }
   }
   const labels = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ').map(m => m+'-'+year);
