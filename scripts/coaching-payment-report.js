@@ -157,12 +157,14 @@ async function buildCoachingPaymentReport(year = 2027) {
     if (eventKey) laneEvents.add(eventKey);
     let amount;
     if (pmm) amount = hours * 4 * 3500;
-    else if (serviceName === 'lane rental 30 mins') amount = 2500;
-    else if (serviceName === 'lane rental 1 hour') amount = hours >= 1.5 ? 6500 : 4000;
-    else if (serviceName === 'lane rental 2 hours') amount = 8000;
-    else if (serviceName === 'lane rental with machine 30 mins') amount = /cricket/i.test(resource) ? 3500 : 3000;
-    else if (serviceName === 'lane rental with machine 1 hour') amount = /cricket/i.test(resource) ? 6000 : 5000;
-    else amount = hours * 6000;
+    else {
+      const machine = serviceName.includes('with machine');
+      const hourly = machine ? (/cricket/i.test(resource) ? 6000 : 5000) : 4000;
+      const halfHour = machine ? (/cricket/i.test(resource) ? 3500 : 3000) : 2500;
+      const wholeHours = Math.floor(hours + 0.001);
+      const remainder = hours - wholeHours;
+      amount = wholeHours * hourly + (remainder >= 0.25 ? halfHour : 0);
+    }
     add(laneEstimated, start, amount);
   }
   // Contracted lane-rental revenue is not represented reliably as individual
