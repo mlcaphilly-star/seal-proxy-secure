@@ -1771,8 +1771,10 @@ Relationship:`;
           const totalCell = row.cells[row.cells.length - 1];
           if (!totalCell || label === "% Change") return;
           let total = 0;
-          Array.from(row.cells).slice(1, -1).forEach(cell => {
-            if (!cell.hidden) {
+          Array.from(row.cells).slice(1, -1).forEach((cell, offset) => {
+            const reportColumn = offset + 1;
+            const isMonthlyTotal = (reportColumn - 1) % (report.groups.length + 1) === report.groups.length;
+            if (!cell.hidden && (selectedCategory !== "all" || isMonthlyTotal)) {
               const value = Number(String(cell.textContent).replace(/[$,]/g, ""));
               if (Number.isFinite(value)) total += value;
             }
