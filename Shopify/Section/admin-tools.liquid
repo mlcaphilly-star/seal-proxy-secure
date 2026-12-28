@@ -1725,7 +1725,7 @@ Relationship:`;
       const monthSelect = document.createElement("select");
       monthSelect.innerHTML = '<option value="all">All months</option>' + (report.months || []).map((month, i) => '<option value="' + i + '">' + month + '</option>').join('');
       const categorySelect = document.createElement("select");
-      categorySelect.innerHTML = '<option value="all">All categories</option>' + (report.groups || []).map((group, i) => '<option value="' + i + '">' + group + '</option>').join('') + '<option value="total">Total</option>';
+      categorySelect.innerHTML = '<option value="all">All categories</option>' + (report.groups || []).map((group, i) => '<option value="' + i + '">' + group + '</option>').join('');
       filterBar.append("Year:", yearSelect, "Month:", monthSelect, "Category:", categorySelect);
       const table = document.createElement("table");
       table.style.whiteSpace = "nowrap";
