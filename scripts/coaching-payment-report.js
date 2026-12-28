@@ -47,8 +47,8 @@ async function request(url, headers) {
 }
 async function buildCoachingPaymentReport(year = 2027) {
   if (!Number.isInteger(year) || year < 2000 || year > 2100) throw Error('Supply a four-digit report year');
-  const {SHOP, SHOPIFY_ADMIN_TOKEN, SEAL_TOKEN} = process.env;
-  if (!SHOP || !SHOPIFY_ADMIN_TOKEN || !SEAL_TOKEN) throw Error('Set SHOP, SHOPIFY_ADMIN_TOKEN and SEAL_TOKEN');
+  const {SHOP, SHOPIFY_ADMIN_TOKEN, SEAL_TOKEN, SUPERSAAS_API_KEY} = process.env;
+  if (!SHOP || !SHOPIFY_ADMIN_TOKEN || !SEAL_TOKEN || !SUPERSAAS_API_KEY) throw Error('Set SHOP, SHOPIFY_ADMIN_TOKEN, SEAL_TOKEN and SUPERSAAS_API_KEY');
   const host = SHOP.replace(/^https?:\/\//, '').replace(/\/$/, '');
   const asOf = new Date();
   const today = new Intl.DateTimeFormat('en-CA', {timeZone: zone, dateStyle: 'short'}).format(asOf);
@@ -56,6 +56,7 @@ async function buildCoachingPaymentReport(year = 2027) {
   const todayKey = [parts.year,parts.month,parts.day].join('-');
   const actual = categories.map(() => Array(12).fill(0));
   const previousActual = categories.map(() => Array(12).fill(0));
+  const gauravPrevious = Array(12).fill(0);
   const estimated = Array(12).fill(0);
   const add = (row, date, value, targetYear = year) => {
     const key = monthKey(date);
@@ -125,12 +126,90 @@ async function buildCoachingPaymentReport(year = 2027) {
           const discounts = (item.discount_allocations || []).reduce((n,d) => n+cents(d.amount),0);
           add(actual[group], order.processed_at, cents(item.price)*item.quantity-discounts);
           add(previousActual[group], order.processed_at, cents(item.price)*item.quantity-discounts, previousYear);
+          if (group === 1 && /\bgaurav\b/i.test(item.variant_title || '')) {
+            add(gauravPrevious, order.processed_at, cents(item.price)*item.quantity-discounts, previousYear);
+          }
         }
       }
       url = next;
     }
   }
+  const laneEstimated = Array(12).fill(0);
+  const paypalLanePaid = Array(12).fill(0);
+  const laneServices = new Set([
+    'Lane Rental with Machine 30 Mins', 'Lane Rental with Machine 1 Hour',
+    'Lane Rental with Machine 2 Hour', 'Lane Rental 30 Mins',
+    'Lane Rental 1 Hour', 'Lane Rental 2 Hours'
+  ]);
+  const laneExclude = /Indoor Tournament|Gaurav Placeholder|Jeff Sottnick|Nick Ventresca|Matt Viereck|BOCC|Philip Bandini|Group Coaching/i;
+  const laneAuth = 'Basic ' + Buffer.from('StarSportsUS:' + SUPERSAAS_API_KEY).toString('base64');
+  const laneResponse = await request('https://www.supersaas.com/api/range/126967.json?from=' + year + '-01-01&to=' + year + '-12-31&limit=1000', {Authorization: laneAuth});
+  const laneEvents = new Set();
+  for (const booking of (laneResponse.body.bookings || [])) {
+    if (booking.deleted || !laneServices.has(booking.service_name) || /payment received|paid/i.test(booking.status_message || '') || laneExclude.test(booking.full_name || '')) continue;
+    const start = String(booking.start || '');
+    const hours = (new Date(booking.finish) - new Date(booking.start)) / 3600000;
+    const resource = String(booking.field_2_r || '');
+    const pmm = /PMM (Cricket|MLK Tournament)/i.test(booking.full_name || '');
+    const eventKey = pmm ? [booking.full_name, start, booking.finish].join('|') : '';
+    if (eventKey && laneEvents.has(eventKey)) continue;
+    if (eventKey) laneEvents.add(eventKey);
+    let amount;
+    if (pmm) amount = hours * 4 * 3500;
+    else if (booking.service_name === 'Lane Rental 30 Mins') amount = 2500;
+    else if (booking.service_name === 'Lane Rental 1 Hour') amount = 4000;
+    else if (booking.service_name === 'Lane Rental 2 Hours') amount = 8000;
+    else if (booking.service_name === 'Lane Rental with Machine 30 Mins') amount = /cricket/i.test(resource) ? 3500 : 3000;
+    else if (booking.service_name === 'Lane Rental with Machine 1 Hour') amount = /cricket/i.test(resource) ? 6000 : 5000;
+    else amount = hours * 6000;
+    add(laneEstimated, start, amount);
+  }
+  // PayPal revenue is recognized by PayPal payment date. It is included in
+  // both Actual and Estimated for that payment month, even when the booking
+  // itself is scheduled for a later month.
+  const paypalMode = String(process.env.PAYPAL_MODE || 'live').toLowerCase();
+  const paypalBase = paypalMode === 'sandbox' ? 'https://api-m.sandbox.paypal.com' : 'https://api-m.paypal.com';
+  const paypalId = process.env.PAYPAL_CLIENT_ID;
+  const paypalSecret = process.env.PAYPAL_CLIENT_SECRET;
+  if (paypalId && paypalSecret) {
+    const basic = Buffer.from(paypalId + ':' + paypalSecret).toString('base64');
+    // PayPal token endpoint requires form data rather than JSON.
+    const tokenRaw = await fetch(paypalBase + '/v1/oauth2/token', {
+      method: 'POST',
+      headers: {Authorization: 'Basic ' + basic, Accept: 'application/json', 'Accept-Language': 'en_US', 'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'grant_type=client_credentials',
+      signal: AbortSignal.timeout(30000)
+    });
+    if (!tokenRaw.ok) throw Error('PayPal authentication failed');
+    const token = await tokenRaw.json();
+    const end = asOf.toISOString();
+    const startDate = previousYear + '-01-01T00:00:00-05:00';
+    const paypalUrl = paypalBase + '/v1/reporting/transactions?start_date=' +
+      encodeURIComponent(new Date(startDate).toISOString()) + '&end_date=' + encodeURIComponent(end) + '&page_size=100';
+    const paypalResponse = await request(paypalUrl, {Authorization: 'Bearer ' + token.access_token, Accept: 'application/json'});
+    for (const tx of (paypalResponse.body.transaction_details || [])) {
+      const info = tx.transaction_info || {};
+      if (String(info.transaction_status || '').toUpperCase() !== 'S') continue;
+      const amount = Number(info.transaction_amount?.value);
+      if (!Number.isFinite(amount) || amount <= 0) continue;
+      const subject = [info.transaction_subject, info.invoice_id, info.paypal_reference_id].filter(Boolean).join(' ');
+      if (!/lane|cage|pitch|bowling|cricket|machine|reservation/i.test(subject)) continue;
+      const paidAt = info.transaction_initiation_date || info.transaction_updated_date;
+      add(actual[2], paidAt, cents(amount));
+      add(previousActual[2], paidAt, cents(amount), previousYear);
+      add(paypalLanePaid, paidAt, cents(amount));
+    }
+  }
   const labels = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ').map(m => m+'-'+String(year).slice(2));
+  // Booked hours by weekday, Sunday first. Shared slots are billed once.
+  const imranHours = [0, 1, 1, 1, 1.5, 3, 0];
+  const privateEstimate = gauravPrevious.map((amount, month) => {
+    const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    for (let day = 1; day <= days; day++) {
+      amount += imranHours[new Date(Date.UTC(year, month, day)).getUTCDay()] * 10000;
+    }
+    return amount;
+  });
   const total = row => row.reduce((a,b)=>a+b,0);
   const row = (name, values) => [name,...values,total(values)].map((v,i) => i ? (v/100).toFixed(2) : v).join(',');
   const csv = [
@@ -139,11 +218,14 @@ async function buildCoachingPaymentReport(year = 2027) {
       const previousLabel = name + ' — ' + previousYear + ' Actual';
       return [
         ...(group === 0 ? [row(name + ' — Estimated', estimated.map((v,i) => v + actual[group][i]))] : []),
+        ...(group === 1 ? [historicalAccess ? row(name + ' — Estimated', privateEstimate)
+          : [name + ' — Estimated', ...Array(13).fill('N/A')].join(',')] : []),
         row(name + ' — Actual', actual[group]),
         historicalAccess ? row(previousLabel, previousActual[group])
           : [previousLabel, ...Array(13).fill('N/A')].join(',')
       ];
-    })
+    }),
+    row('Lane Rental — Estimated', laneEstimated.map((v, i) => v + paypalLanePaid[i]))
   ].join('\n') + '\n';
   return { csv, asOf: today };
 }

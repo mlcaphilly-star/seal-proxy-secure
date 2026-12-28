@@ -1739,7 +1739,7 @@ Relationship:`;
       coachingPaymentsTable.hidden = false;
       coachingPaymentsSnapshot = report;
       downloadCoachingPayments.hidden = false;
-      coachingPaymentsStatus.textContent = "As of " + report.asOf + " Eastern. Estimated includes actuals plus projected remaining payments. Actual is based on paid Shopify orders before tax.";
+      coachingPaymentsStatus.textContent = "As of " + report.asOf + " Eastern. Seal estimates include actuals plus projected remaining payments. One-on-one estimates use Imran’s booked weekly hours and Gaurav’s prior-year paid totals by month. Actual is based on paid Shopify orders before tax.";
       if (report.rows.some(row => row.includes("N/A"))) {
         coachingPaymentsStatus.textContent += " Previous-year totals require Shopify access to orders older than 60 days.";
       }
