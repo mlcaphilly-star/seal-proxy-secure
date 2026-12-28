@@ -200,7 +200,7 @@ async function buildCoachingPaymentReport(year = 2027) {
       add(paypalLanePaid, paidAt, cents(amount));
     }
   }
-  const labels = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ').map(m => m+'-'+String(year).slice(2));
+  const labels = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ').map(m => m+'-'+year);
   // Booked hours by weekday, Sunday first. Shared slots are billed once.
   const imranHours = [0, 1, 1, 1, 1.5, 3, 0];
   const privateEstimate = gauravPrevious.map((amount, month) => {
@@ -210,24 +210,44 @@ async function buildCoachingPaymentReport(year = 2027) {
     }
     return amount;
   });
-  const total = row => row.reduce((a,b)=>a+b,0);
-  const row = (name, values) => [name,...values,total(values)].map((v,i) => i ? (v/100).toFixed(2) : v).join(',');
-  const csv = [
-    ['Month',...labels,'Total'].join(','),
-    ...categories.flatMap((name, group) => {
-      const previousLabel = name + ' — ' + previousYear + ' Actual';
-      return [
-        ...(group === 0 ? [row(name + ' — Estimated', estimated.map((v,i) => v + actual[group][i]))] : []),
-        ...(group === 1 ? [historicalAccess ? row(name + ' — Estimated', privateEstimate)
-          : [name + ' — Estimated', ...Array(13).fill('N/A')].join(',')] : []),
-        row(name + ' — Actual', actual[group]),
-        historicalAccess ? row(previousLabel, previousActual[group])
-          : [previousLabel, ...Array(13).fill('N/A')].join(',')
-      ];
-    }),
-    row('Lane Rental — Estimated', laneEstimated.map((v, i) => v + paypalLanePaid[i]))
-  ].join('\n') + '\n';
-  return { csv, asOf: today };
+  const groupData = [
+    { label: 'Lane Rental', estimated: laneEstimated.map((v, i) => v + paypalLanePaid[i]), actual: actual[2], previous: previousActual[2] },
+    { label: 'One on One', estimated: privateEstimate, actual: actual[1], previous: previousActual[1] },
+    { label: 'Group Coaching', estimated: estimated.map((v, i) => v + actual[0][i]), actual: actual[0], previous: previousActual[0] }
+  ];
+  const sum = values => values.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
+  const monthTotals = metric => Array.from({length: 12}, (_, i) => sum(groupData.map(g => g[metric][i])));
+  const metrics = {
+    Estimated: groupData.map(g => g.estimated),
+    Actual: groupData.map(g => g.actual),
+    'Previous Year': groupData.map(g => historicalAccess ? g.previous : Array(12).fill(null))
+  };
+  metrics.Estimated.push(monthTotals('estimated'));
+  metrics.Actual.push(monthTotals('actual'));
+  metrics['Previous Year'].push(historicalAccess ? monthTotals('previous') : Array(12).fill(null));
+  const percent = (current, prior) => prior ? ((current - prior) / prior) * 100 : null;
+  const percentGroups = groupData.map((g, i) => g.actual.map((v, m) => percent(v, historicalAccess ? g.previous[m] : null)));
+  percentGroups.push(Array.from({length: 12}, (_, m) => percent(metrics.Actual[3][m], historicalAccess ? metrics['Previous Year'][3][m] : null)));
+  metrics['% Change'] = percentGroups;
+  const groups = groupData.map(g => g.label);
+  const columns = ['Metric', ...labels.flatMap(label => groups.map(group => label + ' ' + group).concat(label + ' Total')), 'Year Total'];
+  const formatCell = value => value == null ? 'N/A' : (typeof value === 'string' ? value : (value / 100).toFixed(2));
+  const rows = Object.keys(metrics).map(metric => {
+    const values = metrics[metric];
+    const cells = [];
+    for (let month = 0; month < 12; month++) {
+      for (let group = 0; group < 4; group++) cells.push(metric === '% Change' ? (values[group][month] == null ? 'N/A' : values[group][month].toFixed(1) + '%') : formatCell(values[group][month]));
+    }
+    const annual = metric === '% Change'
+      ? percent(sum(metrics.Actual[3]), historicalAccess ? sum(metrics['Previous Year'][3]) : null)
+      : sum(values[3]);
+    cells.push(metric === '% Change' ? (annual == null ? 'N/A' : annual.toFixed(1) + '%') : formatCell(annual));
+    return [metric, ...cells];
+  });
+  const csvTop = ['Month', ...labels.flatMap(() => groups.map(() => '').concat('')), 'Year Total'];
+  const csvHeader = columns;
+  const csv = [csvTop, csvHeader, ...rows].map(row => row.join(',')).join('\n') + '\n';
+  return { csv, asOf: today, columns, rows, months: labels, groups };
 }
 module.exports = { buildCoachingPaymentReport };
 if (require.main === module) {

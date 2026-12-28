@@ -1106,11 +1106,11 @@ app.get('/admin/coaching-payment-report', async (req, res) => {
   if (!requireAdminKey(req, res)) return;
   try {
     const { buildCoachingPaymentReport } = require('./scripts/coaching-payment-report');
-    const { csv, asOf } = await buildCoachingPaymentReport(2027);
+    const report = await buildCoachingPaymentReport(2027);
+    const { csv, asOf } = report;
     res.set('Cache-Control', 'no-store');
     if (req.query.format === 'json') {
-      const [columns, ...rows] = csv.trimEnd().split('\n').map(line => line.split(','));
-      return res.json({ columns, rows, asOf, csv });
+      return res.json(report);
     }
     res.attachment('coaching-payments-2027-as-of-' + asOf + '.csv').send(csv);
   } catch (err) {

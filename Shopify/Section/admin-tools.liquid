@@ -1718,8 +1718,30 @@ Relationship:`;
       const report = await response.json();
       const table = document.createElement("table");
       table.style.whiteSpace = "nowrap";
-      const header = table.createTHead().insertRow();
-      report.columns.forEach(label => {
+      const thead = table.createTHead();
+      const header = thead.insertRow();
+      if (report.months && report.groups) {
+        const metricCell = document.createElement("th");
+        metricCell.rowSpan = 2;
+        metricCell.textContent = "Metric";
+        header.appendChild(metricCell);
+        report.months.forEach(label => {
+          const cell = document.createElement("th");
+          cell.colSpan = report.groups.length + 1;
+          cell.textContent = label;
+          header.appendChild(cell);
+        });
+        const yearCell = document.createElement("th");
+        yearCell.rowSpan = 2;
+        yearCell.textContent = "Year Total";
+        header.appendChild(yearCell);
+        const subheader = thead.insertRow();
+        report.months.forEach(() => report.groups.concat(["Total"]).forEach(label => {
+          const cell = document.createElement("th");
+          cell.textContent = label;
+          subheader.appendChild(cell);
+        }));
+      } else report.columns.forEach(label => {
         const cell = document.createElement("th");
         cell.scope = "col";
         cell.textContent = label;
@@ -1733,7 +1755,10 @@ Relationship:`;
         heading.scope = "row";
         heading.textContent = label;
         row.appendChild(heading);
-        amounts.forEach(amount => { row.insertCell().textContent = amount === "N/A" ? "N/A" : money.format(Number(amount)); });
+        amounts.forEach(amount => {
+          const text = typeof amount === "string" && amount.endsWith("%") ? amount : (amount === "N/A" ? "N/A" : money.format(Number(amount)));
+          row.insertCell().textContent = text;
+        });
       });
       coachingPaymentsTable.replaceChildren(table);
       coachingPaymentsTable.hidden = false;
