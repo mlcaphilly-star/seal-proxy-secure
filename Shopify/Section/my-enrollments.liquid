@@ -256,21 +256,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     const exactMatches = vacations.filter(vacation =>
       attemptId && String(vacation.billing_attempt_id || '') === attemptId
     );
-    if (exactMatches.length) return exactMatches;
 
     // Seal can replace a billing attempt ID when a vacation reschedules it.
-    // Match only orphaned vacation IDs within this subscription period.
+    // Merge orphaned records with exact matches so consecutive vacations are
+    // all included in the payment-period calculation.
     const currentAttemptIds = new Set(
       (enrollment.billing_attempts || []).map(item => String(item.id || '')).filter(Boolean)
     );
     const start = dateValue(periodStart);
     const end = dateValue(attempt.date);
-    return vacations.filter(vacation => {
+    const orphanMatches = vacations.filter(vacation => {
       const vacationAttemptId = String(vacation.billing_attempt_id || '');
       if (vacationAttemptId && currentAttemptIds.has(vacationAttemptId)) return false;
       const vacationStart = dateValue(vacation.from_date);
       return start && end && vacationStart && vacationStart >= start && vacationStart <= end;
     });
+    return [...exactMatches, ...orphanMatches.filter(vacation => !exactMatches.includes(vacation))];
   }
 
   function renderPaymentReport(enrollment) {
@@ -292,6 +293,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const periodStart = paidAttempt?.date || paymentDay;
       const nextAttempt = attempts.find(attempt => dateValue(attempt.date) > dateValue(periodStart));
       const vacations = vacationsForAttempt(enrollment, nextAttempt, periodStart);
+      const calendarDays = vacations.reduce((total, vacation) => total + Number(vacation.calendar_days ?? vacation.number_of_days ?? (Number(vacation.shift_days || 0) + Number(vacation.holiday_days || 0))), 0);
       const vacationDays = vacations.reduce((total, vacation) => total + Number(vacation.shift_days || 0), 0);
       const holidayDays = vacations.reduce((total, vacation) => total + Number(vacation.holiday_days || 0), 0);
       const periodEnd = nextAttempt
@@ -307,8 +309,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           <td>${escapeHtml(reportAmount(payment.amount || enrollment.next_payment_amount))}</td>
           <td>${vacations.map(v => escapeHtml(formatReportDate(v.from_date))).join('<br>')}</td>
           <td>${vacations.map(v => escapeHtml(formatReportDate(v.to_date))).join('<br>')}</td>
-          <td>${vacationDays || 0}</td>
+          <td>${calendarDays || 0}</td>
           <td>${holidayDays || 0}</td>
+          <td>${vacationDays || 0}</td>
           <td>${escapeHtml(formatReportDate(nextAttempt?.date))}</td>
         </tr>`;
     }).join('');
@@ -317,10 +320,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div class="payment-history-wrap">
         <table class="payment-history">
           <thead>
-            <tr class="payment-report-title"><th colspan="10">${escapeHtml(enrollment.product_title || 'Payment History')}</th></tr>
+            <tr class="payment-report-title"><th colspan="11">${escapeHtml(enrollment.product_title || 'Payment History')}</th></tr>
             <tr>
               <th>Order #</th><th>Payment Date</th><th>Period Start Date</th><th>Period End Date</th>
-              <th>Payment Amount</th><th>Vacation From</th><th>Vacation To</th><th># of Days</th><th>Holiday Days</th><th>Next Payment Date</th>
+              <th>Payment Amount</th><th>Vacation From</th><th>Vacation To</th><th>Calendar Days</th><th>Holiday Closure Days</th><th>Credit Days</th><th>Next Payment Date</th>
             </tr>
           </thead>
           <tbody>${paidRows}</tbody>
@@ -458,7 +461,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           <tr><td>${escapeHtml(holiday.name)}</td><td>${escapeHtml(holiday.from_date)}</td><td>${escapeHtml(holiday.to_date)}</td></tr>
         `).join('')}</tbody>
       </table>
-      <p><strong>Note:</strong> If your vacation overlaps a holiday, holiday days are excluded from vacation credit.</p>
+      <p><strong>If your vacation overlaps a holiday closure, those closure days are excluded from vacation credit.</strong></p>
     `;
 
     const activeEnrollments = (data.enrollments || []).filter(sub =>
@@ -509,7 +512,9 @@ document.addEventListener('DOMContentLoaded', async () => {
               <tr>
                 <th>From Date</th>
                 <th>To Date</th>
-                <th>Number of Days</th>
+                <th>Calendar Days</th>
+                <th>Holiday Closure Days</th>
+                <th>Credit Days</th>
                 <th>Reason</th>
               </tr>
             </thead>
@@ -520,6 +525,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             <tr>
               <td>${v.from_date}</td>
               <td>${v.to_date}</td>
+              <td>${v.calendar_days ?? v.number_of_days ?? '-'}</td>
+              <td>${v.holiday_days || 0}</td>
               <td>${v.shift_days}</td>
               <td>${v.reason || '-'}</td>
             </tr>
