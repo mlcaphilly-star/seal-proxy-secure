@@ -1779,6 +1779,7 @@ Relationship:`;
         const selectedCategory = categorySelect.value;
         table.querySelectorAll("[data-report-month-header]").forEach(cell => {
           cell.hidden = selectedMonth !== "all" && Number(cell.dataset.reportMonthHeader) !== Number(selectedMonth);
+          cell.colSpan = selectedCategory === "all" ? report.groups.length + 1 : 1;
         });
         table.querySelectorAll("[data-report-column]").forEach(cell => {
           const column = Number(cell.dataset.reportColumn);
