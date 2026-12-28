@@ -213,6 +213,9 @@ async function buildCoachingPaymentReport(year = 2027) {
     const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
     for (let day = 1; day <= days; day++) {
       amount += imranHours[new Date(Date.UTC(year, month, day)).getUTCDay()] * 10000;
+      // Coach Jay has a recurring 30-minute One-on-One session every Monday
+      // at $50 per session.
+      if (new Date(Date.UTC(year, month, day)).getUTCDay() === 1) amount += 5000;
     }
     return amount;
   });
