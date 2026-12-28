@@ -140,13 +140,14 @@ async function buildCoachingPaymentReport(year = 2027) {
     'Lane Rental with Machine 30 Mins', 'Lane Rental with Machine 1 Hour',
     'Lane Rental with Machine 2 Hour', 'Lane Rental 30 Mins',
     'Lane Rental 1 Hour', 'Lane Rental 2 Hours'
-  ]);
+  ].map(service => service.toLowerCase()));
   const laneExclude = /Indoor Tournament|Gaurav Placeholder|Jeff Sottnick|Nick Ventresca|Matt Viereck|BOCC|Philip Bandini|Group Coaching/i;
   const laneAuth = 'Basic ' + Buffer.from('StarSportsUS:' + SUPERSAAS_API_KEY).toString('base64');
   const laneResponse = await request('https://www.supersaas.com/api/range/126967.json?from=' + year + '-01-01&to=' + year + '-12-31&limit=1000', {Authorization: laneAuth});
   const laneEvents = new Set();
   for (const booking of (laneResponse.body.bookings || [])) {
-    if (booking.deleted || !laneServices.has(booking.service_name) || /payment received|paid/i.test(booking.status_message || '') || laneExclude.test(booking.full_name || '')) continue;
+    const serviceName = String(booking.service_name || '').toLowerCase();
+    if (booking.deleted || !laneServices.has(serviceName) || /payment received|paid/i.test(booking.status_message || '') || laneExclude.test(booking.full_name || '')) continue;
     const start = String(booking.start || '');
     const hours = (new Date(booking.finish) - new Date(booking.start)) / 3600000;
     const resource = String(booking.field_2_r || '');
@@ -156,11 +157,11 @@ async function buildCoachingPaymentReport(year = 2027) {
     if (eventKey) laneEvents.add(eventKey);
     let amount;
     if (pmm) amount = hours * 4 * 3500;
-    else if (booking.service_name === 'Lane Rental 30 Mins') amount = 2500;
-    else if (booking.service_name === 'Lane Rental 1 Hour') amount = 4000;
-    else if (booking.service_name === 'Lane Rental 2 Hours') amount = 8000;
-    else if (booking.service_name === 'Lane Rental with Machine 30 Mins') amount = /cricket/i.test(resource) ? 3500 : 3000;
-    else if (booking.service_name === 'Lane Rental with Machine 1 Hour') amount = /cricket/i.test(resource) ? 6000 : 5000;
+    else if (serviceName === 'lane rental 30 mins') amount = 2500;
+    else if (serviceName === 'lane rental 1 hour') amount = 4000;
+    else if (serviceName === 'lane rental 2 hours') amount = 8000;
+    else if (serviceName === 'lane rental with machine 30 mins') amount = /cricket/i.test(resource) ? 3500 : 3000;
+    else if (serviceName === 'lane rental with machine 1 hour') amount = /cricket/i.test(resource) ? 6000 : 5000;
     else amount = hours * 6000;
     add(laneEstimated, start, amount);
   }
