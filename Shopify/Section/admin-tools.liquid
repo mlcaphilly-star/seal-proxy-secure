@@ -1733,13 +1733,16 @@ Relationship:`;
         heading.scope = "row";
         heading.textContent = label;
         row.appendChild(heading);
-        amounts.forEach(amount => { row.insertCell().textContent = money.format(Number(amount)); });
+        amounts.forEach(amount => { row.insertCell().textContent = amount === "N/A" ? "N/A" : money.format(Number(amount)); });
       });
       coachingPaymentsTable.replaceChildren(table);
       coachingPaymentsTable.hidden = false;
       coachingPaymentsSnapshot = report;
       downloadCoachingPayments.hidden = false;
       coachingPaymentsStatus.textContent = "As of " + report.asOf + " Eastern. Estimated includes actuals plus projected remaining payments. Actual is based on paid Shopify orders before tax.";
+      if (report.rows.some(row => row.includes("N/A"))) {
+        coachingPaymentsStatus.textContent += " Previous-year totals require Shopify access to orders older than 60 days.";
+      }
     } catch (err) {
       coachingPaymentsStatus.textContent = err.message;
     } finally {

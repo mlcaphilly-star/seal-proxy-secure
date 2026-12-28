@@ -6,6 +6,14 @@ const monthFormat = new Intl.DateTimeFormat('en-CA', {timeZone: zone, year: 'num
 const products = new Set(['8433048879275', '9030247710891', '8682171564203']);
 const coaching = item => products.has(String(item.product_id)) ||
   /^(?:women.s )?cricket coaching(?:\s*[-–].*)?$/i.test(item.title || item.name || '');
+const categories = ['Coaching — Seal Subscriptions', 'One-on-One Coaching', 'Lane Rental'];
+function category(item) {
+  const title = String(item.title || item.name || '').replace(/[-–—]/g, ' ');
+  if (/\b(?:one|1)\s+on\s+(?:one|1)\b/i.test(title)) return 1;
+  if (/\b(?:lane|cage|bowling machine|pitching machine)\s+rental\b/i.test(title)) return 2;
+  if (coaching(item)) return 0;
+  return -1;
+}
 const recurring = item => Number(item.is_one_time_item ?? item.one_time ?? 0) !== 1;
 const cents = value => {
   if (value == null || value === '' || !Number.isFinite(Number(value))) throw Error('Missing or invalid payment amount');
@@ -46,10 +54,12 @@ async function buildCoachingPaymentReport(year = 2027) {
   const today = new Intl.DateTimeFormat('en-CA', {timeZone: zone, dateStyle: 'short'}).format(asOf);
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(asOf).map(p => [p.type,p.value]));
   const todayKey = [parts.year,parts.month,parts.day].join('-');
-  const actual = Array(12).fill(0), estimated = Array(12).fill(0);
-  const add = (row, date, value) => {
+  const actual = categories.map(() => Array(12).fill(0));
+  const previousActual = categories.map(() => Array(12).fill(0));
+  const estimated = Array(12).fill(0);
+  const add = (row, date, value, targetYear = year) => {
     const key = monthKey(date);
-    if (key.startsWith(year + '-')) row[Number(key.slice(5)) - 1] += value;
+    if (key.startsWith(targetYear + '-')) row[Number(key.slice(5)) - 1] += value;
   };
   const seal = 'https://app.sealsubscriptions.com/shopify/merchant/api/';
   const sh = {'X-Seal-Token': SEAL_TOKEN};
@@ -86,12 +96,20 @@ async function buildCoachingPaymentReport(year = 2027) {
     }
   }
   const headers = {'X-Shopify-Access-Token': SHOPIFY_ADMIN_TOKEN};
+  const previousYear = year - 1;
+  const start = previousYear + '-01-01T00:00:00-05:00';
+  const historical = asOf.getTime() - Date.parse(start) > 60 * 86400000;
+  let historicalAccess = true;
+  if (historical) {
+    const {body} = await request('https://' + host + '/admin/oauth/access_scopes.json', headers);
+    historicalAccess = Array.isArray(body.access_scopes) && body.access_scopes.some(scope => scope.handle === 'read_all_orders');
+  }
   const seen = new Set();
   // Order-date basis: paid orders only, net of line discounts, before tax.
   const params = new URLSearchParams({status:'any',financial_status:'paid',limit:'250',
-    processed_at_min:year+'-01-01T00:00:00-05:00',processed_at_max:asOf.toISOString(),
+    processed_at_min:historicalAccess ? start : year+'-01-01T00:00:00-05:00',processed_at_max:asOf.toISOString(),
     fields:'id,processed_at,cancelled_at,currency,line_items'});
-  if (todayKey >= year+'-01-01') {
+  if (todayKey >= (historicalAccess ? previousYear : year)+'-01-01') {
     let url = 'https://' + host + '/admin/api/2026-10/orders.json?' + params;
     while (url) {
       if (new URL(url).hostname !== host) throw Error('Unexpected Shopify pagination host');
@@ -100,10 +118,13 @@ async function buildCoachingPaymentReport(year = 2027) {
       for (const order of body.orders) {
         if (seen.has(order.id) || order.cancelled_at) continue;
         seen.add(order.id);
-        for (const item of order.line_items.filter(coaching)) {
-          if (order.currency !== 'USD') throw Error('Non-USD coaching order requires separate reporting');
+        for (const item of order.line_items) {
+          const group = category(item);
+          if (group < 0) continue;
+          if (order.currency !== 'USD') throw Error('Non-USD order requires separate reporting');
           const discounts = (item.discount_allocations || []).reduce((n,d) => n+cents(d.amount),0);
-          add(actual, order.processed_at, cents(item.price)*item.quantity-discounts);
+          add(actual[group], order.processed_at, cents(item.price)*item.quantity-discounts);
+          add(previousActual[group], order.processed_at, cents(item.price)*item.quantity-discounts, previousYear);
         }
       }
       url = next;
@@ -114,8 +135,15 @@ async function buildCoachingPaymentReport(year = 2027) {
   const row = (name, values) => [name,...values,total(values)].map((v,i) => i ? (v/100).toFixed(2) : v).join(',');
   const csv = [
     ['Month',...labels,'Total'].join(','),
-    row('Estimated',estimated.map((v,i)=>v+actual[i])),
-    row('Actual',actual)
+    ...categories.flatMap((name, group) => {
+      const previousLabel = name + ' — ' + previousYear + ' Actual';
+      return [
+        ...(group === 0 ? [row(name + ' — Estimated', estimated.map((v,i) => v + actual[group][i]))] : []),
+        row(name + ' — Actual', actual[group]),
+        historicalAccess ? row(previousLabel, previousActual[group])
+          : [previousLabel, ...Array(13).fill('N/A')].join(',')
+      ];
+    })
   ].join('\n') + '\n';
   return { csv, asOf: today };
 }
