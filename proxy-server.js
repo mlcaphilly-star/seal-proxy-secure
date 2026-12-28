@@ -1102,6 +1102,23 @@ async function rescheduleSealBillingAttemptWithConflictRetry({ billingAttemptId,
   }
 }
 
+app.get('/admin/coaching-payment-report', async (req, res) => {
+  if (!requireAdminKey(req, res)) return;
+  try {
+    const { buildCoachingPaymentReport } = require('./scripts/coaching-payment-report');
+    const { csv, asOf } = await buildCoachingPaymentReport(2027);
+    res.set('Cache-Control', 'no-store');
+    if (req.query.format === 'json') {
+      const [columns, ...rows] = csv.trimEnd().split('\n').map(line => line.split(','));
+      return res.json({ columns, rows, asOf, csv });
+    }
+    res.attachment('coaching-payments-2027-as-of-' + asOf + '.csv').send(csv);
+  } catch (err) {
+    console.error('Coaching payment report failed:', err.message);
+    res.status(502).send('Could not generate the coaching payment report. Please try again.');
+  }
+});
+
 // -------------------- Admin Seal Report (ACTIVE ONLY) --------------------
 app.get('/admin/seal-report', async (req, res) => {
   const adminKey = req.query.key;

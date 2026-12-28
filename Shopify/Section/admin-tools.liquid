@@ -66,6 +66,12 @@
       <h2 style="font-size:1.25rem;margin:0 0 0.75rem;">Reports</h2>
 
       <div style="display:flex;flex-direction:column;gap:0.75rem;">
+        <button id="showCoachingPayments" type="button" style="padding:0.65rem;border:0;border-radius:4px;background:#2563eb;color:#fff;text-align:left;">
+          2027 Coaching Payments — Estimated vs. Actual
+        </button>
+        <p id="coachingPaymentsStatus" role="status" style="margin:0;"></p>
+        <div id="coachingPaymentsTable" style="overflow-x:auto;max-width:100%;" tabindex="0" role="region" aria-label="Monthly coaching payments" hidden></div>
+        <button id="downloadCoachingPayments" type="button" hidden>Download CSV</button>
         <button class="admin-report" data-path="/admin/seal-report" type="button" style="padding:0.65rem;border:0;border-radius:4px;background:#2563eb;color:#fff;text-align:left;">
           Active Seal Subscription Report
         </button>
@@ -1693,6 +1699,62 @@ Relationship:`;
   });
 
   if (getAdminKey()) loadHolidays().catch(err => { adminStatus.textContent = err.message; });
+
+  const showCoachingPayments = document.getElementById("showCoachingPayments");
+  const downloadCoachingPayments = document.getElementById("downloadCoachingPayments");
+  const coachingPaymentsTable = document.getElementById("coachingPaymentsTable");
+  const coachingPaymentsStatus = document.getElementById("coachingPaymentsStatus");
+  let coachingPaymentsSnapshot;
+  showCoachingPayments.addEventListener("click", async () => {
+    if (!requireKey()) return;
+    showCoachingPayments.disabled = true;
+    coachingPaymentsSnapshot = null;
+    downloadCoachingPayments.hidden = true;
+    coachingPaymentsTable.hidden = true;
+    coachingPaymentsStatus.textContent = "Loading current Seal and Shopify data…";
+    try {
+      const response = await fetch(buildUrl("/admin/coaching-payment-report", { format: "json" }));
+      if (!response.ok) throw new Error("Could not load the coaching payment report. Check your admin key and try again.");
+      const report = await response.json();
+      const table = document.createElement("table");
+      table.style.whiteSpace = "nowrap";
+      const header = table.createTHead().insertRow();
+      report.columns.forEach(label => {
+        const cell = document.createElement("th");
+        cell.scope = "col";
+        cell.textContent = label;
+        header.appendChild(cell);
+      });
+      const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+      const body = table.createTBody();
+      report.rows.forEach(([label, ...amounts]) => {
+        const row = body.insertRow();
+        const heading = document.createElement("th");
+        heading.scope = "row";
+        heading.textContent = label;
+        row.appendChild(heading);
+        amounts.forEach(amount => { row.insertCell().textContent = money.format(Number(amount)); });
+      });
+      coachingPaymentsTable.replaceChildren(table);
+      coachingPaymentsTable.hidden = false;
+      coachingPaymentsSnapshot = report;
+      downloadCoachingPayments.hidden = false;
+      coachingPaymentsStatus.textContent = "As of " + report.asOf + " Eastern. Estimated includes actuals plus projected remaining payments. Actual is based on paid Shopify orders before tax.";
+    } catch (err) {
+      coachingPaymentsStatus.textContent = err.message;
+    } finally {
+      showCoachingPayments.disabled = false;
+    }
+  });
+  downloadCoachingPayments.addEventListener("click", () => {
+    if (!coachingPaymentsSnapshot) return;
+    const url = URL.createObjectURL(new Blob([coachingPaymentsSnapshot.csv], {type: "text/csv;charset=utf-8"}));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "coaching-payments-2027-as-of-" + coachingPaymentsSnapshot.asOf + ".csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
 
   document.querySelectorAll(".admin-report").forEach(button => {
     button.addEventListener("click", () => {
