@@ -994,19 +994,13 @@ Relationship:`;
     const exactMatches = vacations.filter(vacation =>
       attemptId && String(vacation.billing_attempt_id || "") === attemptId
     );
-    if (exactMatches.length) return exactMatches;
-
-    const currentAttemptIds = new Set(
-      (enrollment.billing_attempts || []).map(item => String(item.id || "")).filter(Boolean)
-    );
     const start = enrollmentReportDateValue(periodStart);
     const end = enrollmentReportDateValue(attempt.date);
-    return vacations.filter(vacation => {
-      const vacationAttemptId = String(vacation.billing_attempt_id || "");
-      if (vacationAttemptId && currentAttemptIds.has(vacationAttemptId)) return false;
+    const periodMatches = vacations.filter(vacation => {
       const vacationStart = enrollmentReportDateValue(vacation.from_date);
       return start && end && vacationStart && vacationStart >= start && vacationStart <= end;
     });
+    return [...exactMatches, ...periodMatches.filter(vacation => !exactMatches.includes(vacation))];
   }
 
   function renderAdminPaymentHistory(enrollment) {
