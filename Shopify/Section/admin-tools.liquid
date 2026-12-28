@@ -1025,10 +1025,11 @@ Relationship:`;
       );
       const vacations = enrollmentVacationsForAttempt(enrollment, nextAttempt, periodStart);
       const calendarDays = vacations.reduce((total, vacation) => total + Number(vacation.calendar_days ?? vacation.number_of_days ?? (Number(vacation.shift_days || 0) + Number(vacation.holiday_days || 0))), 0);
-      const vacationDays = vacations.reduce((total, vacation) => total + Number(vacation.shift_days || 0), 0);
+      const vacationDays = vacations.reduce((total, vacation) => total + Number(vacation.shift_days ?? vacation.calendar_days ?? 0), 0);
       const holidayDays = vacations.reduce((total, vacation) => total + Number(vacation.holiday_days || 0), 0);
-      const periodEnd = nextAttempt
-        ? addEnrollmentReportDays(nextAttempt.date, -vacationDays)
+      const nextPaymentDate = nextAttempt?.date || enrollment.next_payment_date || "";
+      const periodEnd = nextPaymentDate
+        ? addEnrollmentReportDays(nextPaymentDate, -vacationDays)
         : addEnrollmentBillingInterval(periodStart, enrollment.payment_frequency);
 
       return `
@@ -1043,7 +1044,7 @@ Relationship:`;
           <td style="border:1px solid #ddd;padding:0.5rem;">${calendarDays || 0}</td>
           <td style="border:1px solid #ddd;padding:0.5rem;">${holidayDays || 0}</td>
           <td style="border:1px solid #ddd;padding:0.5rem;">${vacationDays || 0}</td>
-          <td style="border:1px solid #ddd;padding:0.5rem;">${escapeHtml(formatEnrollmentReportDate(nextAttempt?.date))}</td>
+          <td style="border:1px solid #ddd;padding:0.5rem;">${escapeHtml(formatEnrollmentReportDate(nextPaymentDate))}</td>
         </tr>`;
     }).join("");
 
