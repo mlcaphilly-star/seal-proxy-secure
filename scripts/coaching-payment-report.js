@@ -158,7 +158,7 @@ async function buildCoachingPaymentReport(year = 2027) {
     let amount;
     if (pmm) amount = hours * 4 * 3500;
     else if (serviceName === 'lane rental 30 mins') amount = 2500;
-    else if (serviceName === 'lane rental 1 hour') amount = 4000;
+    else if (serviceName === 'lane rental 1 hour') amount = hours >= 1.5 ? 6500 : 4000;
     else if (serviceName === 'lane rental 2 hours') amount = 8000;
     else if (serviceName === 'lane rental with machine 30 mins') amount = /cricket/i.test(resource) ? 3500 : 3000;
     else if (serviceName === 'lane rental with machine 1 hour') amount = /cricket/i.test(resource) ? 6000 : 5000;
