@@ -1106,7 +1106,8 @@ app.get('/admin/coaching-payment-report', async (req, res) => {
   if (!requireAdminKey(req, res)) return;
   try {
     const { buildCoachingPaymentReport } = require('./scripts/coaching-payment-report');
-    const report = await buildCoachingPaymentReport(2027);
+    const requestedYear = Number(req.query.year || 2027);
+    const report = await buildCoachingPaymentReport(requestedYear);
     const { csv, asOf } = report;
     res.set('Cache-Control', 'no-store');
     if (req.query.format === 'json') {

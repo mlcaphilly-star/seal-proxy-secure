@@ -1705,6 +1705,7 @@ Relationship:`;
   const coachingPaymentsTable = document.getElementById("coachingPaymentsTable");
   const coachingPaymentsStatus = document.getElementById("coachingPaymentsStatus");
   let coachingPaymentsSnapshot;
+  let coachingPaymentsYear = 2027;
   showCoachingPayments.addEventListener("click", async () => {
     if (!requireKey()) return;
     showCoachingPayments.disabled = true;
@@ -1713,16 +1714,19 @@ Relationship:`;
     coachingPaymentsTable.hidden = true;
     coachingPaymentsStatus.textContent = "Loading current Seal and Shopify data…";
     try {
-      const response = await fetch(buildUrl("/admin/coaching-payment-report", { format: "json" }));
+      const response = await fetch(buildUrl("/admin/coaching-payment-report", { format: "json", year: coachingPaymentsYear }));
       if (!response.ok) throw new Error("Could not load the coaching payment report. Check your admin key and try again.");
       const report = await response.json();
       const filterBar = document.createElement("div");
       filterBar.style.cssText = "display:flex;gap:0.75rem;align-items:center;margin:0.75rem 0;flex-wrap:wrap";
+      const reportYear = Number(String(report.months?.[0] || "").slice(-4)) || coachingPaymentsYear;
+      const yearSelect = document.createElement("select");
+      yearSelect.innerHTML = [reportYear - 1, reportYear, reportYear + 1, reportYear + 2].map(year => '<option value="' + year + '"' + (year === reportYear ? ' selected' : '') + '>' + year + '</option>').join('');
       const monthSelect = document.createElement("select");
       monthSelect.innerHTML = '<option value="all">All months</option>' + (report.months || []).map((month, i) => '<option value="' + i + '">' + month + '</option>').join('');
       const categorySelect = document.createElement("select");
       categorySelect.innerHTML = '<option value="all">All categories</option>' + (report.groups || []).map((group, i) => '<option value="' + i + '">' + group + '</option>').join('') + '<option value="total">Total</option>';
-      filterBar.append("Month:", monthSelect, "Category:", categorySelect);
+      filterBar.append("Year:", yearSelect, "Month:", monthSelect, "Category:", categorySelect);
       const table = document.createElement("table");
       table.style.whiteSpace = "nowrap";
       const thead = table.createTHead();
@@ -1783,6 +1787,10 @@ Relationship:`;
       table.querySelectorAll("tr").forEach(row => Array.from(row.cells).forEach((cell, index) => { cell.dataset.reportColumn = index; }));
       monthSelect.addEventListener("change", applyFilters);
       categorySelect.addEventListener("change", applyFilters);
+      yearSelect.addEventListener("change", () => {
+        coachingPaymentsYear = Number(yearSelect.value);
+        showCoachingPayments.click();
+      });
       coachingPaymentsTable.replaceChildren(filterBar, table);
       coachingPaymentsTable.hidden = false;
       coachingPaymentsSnapshot = report;
@@ -2241,3 +2249,6 @@ Relationship:`;
   <p>You do not have permission to view this page.</p>
 </section>
 {% endif %}
+      const yearSelect = document.createElement("select");
+      const reportYear = Number(String(report.months?.[0] || "").slice(-4)) || 2027;
+      yearSelect.innerHTML = [reportYear - 1, reportYear, reportYear + 1, reportYear + 2].map(year => '<option value="' + year + '"' + (year === reportYear ? ' selected' : '') + '>' + year + '</option>').join('');
