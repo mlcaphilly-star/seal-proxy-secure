@@ -159,11 +159,16 @@ async function buildCoachingPaymentReport(year = 2027) {
     if (pmm) amount = hours * 4 * 3500;
     else {
       const machine = serviceName.includes('with machine');
-      const hourly = machine ? (/cricket/i.test(resource) ? 6000 : 5000) : 4000;
-      const halfHour = machine ? (/cricket/i.test(resource) ? 3500 : 3000) : 2500;
+      const bowling = /cricket|bowling/i.test(resource);
+      const hourly = 4000 + (machine ? (bowling ? 2000 : 1000) : 0);
+      const halfHour = 2500 + (machine ? (bowling ? 1000 : 500) : 0);
       const wholeHours = Math.floor(hours + 0.001);
       const remainder = hours - wholeHours;
       amount = wholeHours * hourly + (remainder >= 0.25 ? halfHour : 0);
+      if (machine && wholeHours >= 2 && remainder < 0.25) {
+        // Two-hour machine booking surcharge: pitching +$20, bowling +$40.
+        amount = 8000 + (bowling ? 4000 : 2000);
+      }
     }
     add(laneEstimated, start, amount);
   }
