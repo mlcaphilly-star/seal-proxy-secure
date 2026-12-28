@@ -1731,31 +1731,7 @@ Relationship:`;
       table.style.whiteSpace = "nowrap";
       const thead = table.createTHead();
       const header = thead.insertRow();
-      if (report.months && report.groups) {
-        const metricCell = document.createElement("th");
-        metricCell.rowSpan = 2;
-        metricCell.textContent = "Metric";
-        header.appendChild(metricCell);
-        report.months.forEach(label => {
-          const cell = document.createElement("th");
-          cell.colSpan = report.groups.length + 1;
-          cell.textContent = label;
-          header.appendChild(cell);
-        });
-        const yearCell = document.createElement("th");
-        yearCell.rowSpan = 2;
-        yearCell.textContent = "Year Total";
-        header.appendChild(yearCell);
-        const subheader = thead.insertRow();
-        const subheaderSpacer = document.createElement("th");
-        subheaderSpacer.textContent = "";
-        subheader.appendChild(subheaderSpacer);
-        report.months.forEach(() => report.groups.concat(["Total"]).forEach(label => {
-          const cell = document.createElement("th");
-          cell.textContent = label;
-          subheader.appendChild(cell);
-        }));
-      } else report.columns.forEach(label => {
+      report.columns.forEach(label => {
         const cell = document.createElement("th");
         cell.scope = "col";
         cell.textContent = label;
@@ -1805,7 +1781,9 @@ Relationship:`;
         });
       };
       const headerRows = table.tHead ? Array.from(table.tHead.rows) : [];
-      if (headerRows.length > 0) {
+      if (headerRows.length === 1) {
+        Array.from(headerRows[0].cells).forEach((cell, index) => { cell.dataset.reportColumn = index; });
+      } else if (headerRows.length > 0) {
         Array.from(headerRows[0].cells).forEach((cell, index) => {
           if (index > 0 && index <= (report.months || []).length) {
             cell.dataset.reportMonthHeader = index - 1;
