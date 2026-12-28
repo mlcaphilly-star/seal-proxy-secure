@@ -1812,7 +1812,9 @@ Relationship:`;
           } else if (index === 0) cell.dataset.reportColumn = 0;
         });
       }
-      if (headerRows.length > 1) Array.from(headerRows[1].cells).forEach((cell, index) => { cell.dataset.reportColumn = index + 1; });
+      if (headerRows.length > 1) Array.from(headerRows[1].cells).forEach((cell, index) => {
+        if (index > 0) cell.dataset.reportColumn = index;
+      });
       Array.from(table.tBodies[0]?.rows || []).forEach(row => Array.from(row.cells).forEach((cell, index) => { cell.dataset.reportColumn = index; }));
       monthSelect.addEventListener("change", applyFilters);
       categorySelect.addEventListener("change", applyFilters);
