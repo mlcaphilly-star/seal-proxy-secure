@@ -2257,6 +2257,3 @@ Relationship:`;
   <p>You do not have permission to view this page.</p>
 </section>
 {% endif %}
-      const yearSelect = document.createElement("select");
-      const reportYear = Number(String(report.months?.[0] || "").slice(-4)) || 2027;
-      yearSelect.innerHTML = [reportYear - 1, reportYear, reportYear + 1, reportYear + 2].map(year => '<option value="' + year + '"' + (year === reportYear ? ' selected' : '') + '>' + year + '</option>').join('');
