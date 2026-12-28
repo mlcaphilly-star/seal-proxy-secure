@@ -231,9 +231,14 @@ async function buildCoachingPaymentReport(year = 2027) {
   metrics.Estimated.push(monthTotals('estimated'));
   metrics.Actual.push(monthTotals('actual'));
   metrics['Previous Year'].push(historicalAccess ? monthTotals('previous') : Array(12).fill(null));
-  const percent = (current, prior) => prior ? ((current - prior) / prior) * 100 : null;
-  const percentGroups = groupData.map((g, i) => g.actual.map((v, m) => percent(v, historicalAccess ? g.previous[m] : null)));
-  percentGroups.push(Array.from({length: 12}, (_, m) => percent(metrics.Actual[3][m], historicalAccess ? metrics['Previous Year'][3][m] : null)));
+  const percent = (current, prior, month) => {
+    // Do not show a decline for months that have not happened yet.
+    const monthStart = new Date(Date.UTC(year, month, 1));
+    const currentMonthStart = new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), 1));
+    return monthStart > currentMonthStart || !prior ? null : ((current - prior) / prior) * 100;
+  };
+  const percentGroups = groupData.map(g => g.actual.map((v, m) => percent(v, historicalAccess ? g.previous[m] : null, m)));
+  percentGroups.push(Array.from({length: 12}, (_, m) => percent(metrics.Actual[3][m], historicalAccess ? metrics['Previous Year'][3][m] : null, m)));
   metrics['% Change'] = percentGroups;
   const groups = groupData.map(g => g.label);
   const columns = ['Metric', ...labels.flatMap(label => groups.map(group => label + ' ' + group).concat(label + ' Total')), 'Year Total'];
@@ -245,7 +250,7 @@ async function buildCoachingPaymentReport(year = 2027) {
       for (let group = 0; group < 4; group++) cells.push(metric === '% Change' ? (values[group][month] == null ? 'N/A' : values[group][month].toFixed(1) + '%') : formatCell(values[group][month]));
     }
     const annual = metric === '% Change'
-      ? percent(sum(metrics.Actual[3]), historicalAccess ? sum(metrics['Previous Year'][3]) : null)
+      ? (year > asOf.getUTCFullYear() ? null : percent(sum(metrics.Actual[3]), historicalAccess ? sum(metrics['Previous Year'][3]) : null, 0))
       : sum(values[3]);
     cells.push(metric === '% Change' ? (annual == null ? 'N/A' : annual.toFixed(1) + '%') : formatCell(annual));
     return [metric, ...cells];
