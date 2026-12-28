@@ -164,6 +164,14 @@ async function buildCoachingPaymentReport(year = 2027) {
     else amount = hours * 6000;
     add(laneEstimated, start, amount);
   }
+  // Contracted lane-rental revenue is not represented reliably as individual
+  // SuperSaaS reservations. Include the agreed payment schedule in Estimated;
+  // Shopify orders for these customers remain reported separately as Actual.
+  if (year === 2027) {
+    laneEstimated[0] += cents(1860 + 4200); // January contracts + Philip advance
+    laneEstimated[1] += cents(3440);
+    laneEstimated[2] += cents(1020);
+  }
   // PayPal revenue is recognized by PayPal payment date. It is included in
   // both Actual and Estimated for that payment month, even when the booking
   // itself is scheduled for a later month.
