@@ -260,14 +260,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Seal can replace a billing attempt ID when a vacation reschedules it.
     // Merge orphaned records with exact matches so consecutive vacations are
     // all included in the payment-period calculation.
-    const currentAttemptIds = new Set(
-      (enrollment.billing_attempts || []).map(item => String(item.id || '')).filter(Boolean)
-    );
     const start = dateValue(periodStart);
     const end = dateValue(attempt.date);
     const orphanMatches = vacations.filter(vacation => {
-      const vacationAttemptId = String(vacation.billing_attempt_id || '');
-      if (vacationAttemptId && currentAttemptIds.has(vacationAttemptId)) return false;
       const vacationStart = dateValue(vacation.from_date);
       return start && end && vacationStart && vacationStart >= start && vacationStart <= end;
     });
