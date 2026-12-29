@@ -141,13 +141,14 @@ async function buildCoachingPaymentReport(year = 2027) {
     'Lane Rental with Machine 2 Hour', 'Lane Rental 30 Mins',
     'Lane Rental 1 Hour', 'Lane Rental 2 Hours'
   ].map(service => service.toLowerCase()));
-  const laneExclude = /Indoor Tournament|Gaurav Placeholder|Jeff Sottnick|Nick Ventresca|Matt Viereck|BOCC|Philip Bandini|Group Coaching|Catch\s*Corner/i;
+  const laneExclude = /Indoor Tournament|Gaurav Placeholder|Jeff Sottnick|Nick Ventresca|Matt Viereck|BOCC|Philip Bandini|Group Coaching/i;
   const laneAuth = 'Basic ' + Buffer.from('StarSportsUS:' + SUPERSAAS_API_KEY).toString('base64');
   const laneResponse = await request('https://www.supersaas.com/api/range/126967.json?from=' + year + '-01-01&to=' + year + '-12-31&limit=1000', {Authorization: laneAuth});
   const laneEvents = new Set();
   for (const booking of (laneResponse.body.bookings || [])) {
     const serviceName = String(booking.service_name || '').toLowerCase();
-    if (booking.deleted || !laneServices.has(serviceName) || /payment received|paid/i.test(booking.status_message || '') || laneExclude.test(booking.full_name || '')) continue;
+    const catchCorner = /catch\s*corner/i.test(booking.full_name || '');
+    if (booking.deleted || !laneServices.has(serviceName) || ((!catchCorner) && /payment received|paid/i.test(booking.status_message || '')) || laneExclude.test(booking.full_name || '')) continue;
     const start = String(booking.start || '');
     const hours = (new Date(booking.finish) - new Date(booking.start)) / 3600000;
     const resource = String(booking.field_2_r || '');
@@ -171,6 +172,7 @@ async function buildCoachingPaymentReport(year = 2027) {
       }
     }
     add(laneEstimated, start, amount);
+    if (catchCorner) add(actual[2], start, amount);
   }
   // Contracted lane-rental revenue is not represented reliably as individual
   // SuperSaaS reservations. Include the agreed payment schedule in Estimated;
