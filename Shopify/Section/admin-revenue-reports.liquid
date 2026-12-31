@@ -17,7 +17,8 @@
     <button class="extraReport" data-path="/admin/seal-report" type="button">Active Seal Subscription Report</button>
     <button class="extraReport" data-path="/admin/outdoor-warminster-participants" type="button">Outdoor Coaching Participants</button>
     <button id="currentVacationsReport" type="button">Current Vacations</button>
-    <label>Active Participants Product <input id="participantProduct" placeholder="Product title"></label>
+    <label>Active Participants Product <select id="participantProduct"><option value="">Load products first</option></select></label>
+    <button id="loadParticipantProducts" type="button">Load Products</button>
     <button id="participantReport" type="button">Download Participants</button>
     <label>Upcoming Payments Month <input id="upcomingReportMonth" type="month"></label>
     <button id="upcomingReport" type="button">Download Upcoming Payments</button>
@@ -47,7 +48,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   const extraUrl=(path,params={})=>{const u=new URL(B+path);u.searchParams.set('key',key());Object.entries(params).forEach(([k,v])=>{if(v)u.searchParams.set(k,v)});return u.toString()};
   document.querySelectorAll('.extraReport').forEach(b=>b.onclick=()=>window.open(extraUrl(b.dataset.path),'_blank'));
   document.getElementById('currentVacationsReport').onclick=()=>window.open(extraUrl('/admin/current-vacations'),'_blank');
-  document.getElementById('participantReport').onclick=()=>{const p=document.getElementById('participantProduct').value.trim();if(p)window.open(extraUrl('/admin/product-participants',{product_title:p}),'_blank');};
+  document.getElementById('loadParticipantProducts').onclick=async()=>{try{const r=await fetch(extraUrl('/admin/subscription-products'));const j=await r.json();const s=document.getElementById('participantProduct');s.innerHTML='<option value="">Select product</option>'+(j.products||[]).map(p=>'<option value="'+p.product_title.replace(/"/g,'&quot;')+'">'+p.product_title+' ('+p.active_subscription_count+')</option>').join('');}catch(e){document.getElementById('revenueStatus').textContent='Could not load products.'}};
+  document.getElementById('participantReport').onclick=()=>{const p=document.getElementById('participantProduct').value;if(p)window.open(extraUrl('/admin/product-participants',{product_title:p}),'_blank');};
   document.getElementById('upcomingReport').onclick=()=>{const m=document.getElementById('upcomingReportMonth').value;if(m)window.open(extraUrl('/seal-upcoming-payments',{month:m}),'_blank');};
 });
 </script>
