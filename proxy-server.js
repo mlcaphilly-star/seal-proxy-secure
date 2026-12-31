@@ -2772,6 +2772,23 @@ app.get('/coach/timesheet/activities', async (req, res) => {
   } catch (err) { console.error('Timesheet activities error:', err); return res.status(500).json({ success: false, error: 'Failed to load activities.' }); }
 });
 
+app.get('/coach/timesheet/coaches', async (req, res) => {
+  try {
+    const shop = String(process.env.SHOP || '').trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
+    const token = String(process.env.SHOPIFY_ADMIN_TOKEN || '').trim();
+    if (!shop || !token) return res.status(503).json({ success: false, error: 'Shopify customer lookup is not configured.' });
+    const apiVersion = process.env.SHOPIFY_API_VERSION || '2024-10';
+    const response = await fetch(`https://${shop}/admin/api/${apiVersion}/customers/search.json?query=${encodeURIComponent('tag:COACH')}&limit=250`, { headers: { 'X-Shopify-Access-Token': token, 'Content-Type': 'application/json' } });
+    if (!response.ok) return res.status(502).json({ success: false, error: 'Could not load coaches from Shopify.' });
+    const data = await response.json();
+    const coaches = (Array.isArray(data.customers) ? data.customers : [])
+      .filter(customer => String(customer.tags || '').split(',').map(tag => tag.trim().toUpperCase()).includes('COACH'))
+      .map(customer => ({ id: customer.id, name: String(`${customer.first_name || ''} ${customer.last_name || ''}`).trim() || customer.email }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return res.json({ success: true, coaches });
+  } catch (err) { console.error('Timesheet coaches error:', err); return res.status(500).json({ success: false, error: 'Failed to load coaches.' }); }
+});
+
 app.get('/coach/timesheet/pto', async (req, res) => {
   try {
     const coachName = String(req.query.coach_name || '').trim();
