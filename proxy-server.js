@@ -2831,8 +2831,10 @@ app.get('/coach/timesheet/pto', async (req, res) => {
 
 app.get('/coach/timesheet/entries', async (req, res) => {
   try {
-    const { rows } = await pool.query('SELECT entry_date, activity, notes, status FROM coach_timesheet_entries WHERE coach_name = $1 AND period_month = ($2 || \'-01\')::date ORDER BY entry_date', [String(req.query.coach_name || '').trim(), String(req.query.month || '').trim()]);
-    return res.json({ success: true, entries: rows });
+    const { rows } = await pool.query(`SELECT d.entry_date, d.activities AS activity, d.notes, h.status
+      FROM coach_timesheet_headers h LEFT JOIN coach_timesheet_details d ON d.timesheet_id=h.timesheet_id
+      WHERE h.coach_name=$1 AND h.period_month=($2 || '-01')::date ORDER BY d.entry_date`, [String(req.query.coach_name || '').trim(), String(req.query.month || '').trim()]);
+    return res.json({ success: true, entries: rows, status: rows[0]?.status || 'draft' });
   } catch (err) { return res.status(500).json({ success: false, error: 'Failed to load saved entries.' }); }
 });
 
