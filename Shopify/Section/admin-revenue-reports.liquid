@@ -28,7 +28,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   let reportYear=new Date().getFullYear();
   async function load(){const response=await fetch(B+'/admin/coaching-payment-report?format=json&year='+encodeURIComponent(document.getElementById('revenueYear').value||reportYear)+'&key='+encodeURIComponent(key()));if(!response.ok)throw Error('Could not load the revenue report.');report=await response.json();reportYear=Number(String(report.months[0]).slice(-4));render();filters.hidden=false;document.getElementById('revenueDownload').hidden=false;}
   const savedKey=localStorage.getItem('adminReportKey'); if(savedKey)document.getElementById('revenueAdminKey').value=savedKey;
-  document.getElementById('revenueUseKey').onclick=async()=>{localStorage.setItem('adminReportKey',key());try{await load();status.textContent='';}catch(e){status.textContent=e.message}};
+  document.getElementById('revenueUseKey').onclick=async()=>{localStorage.setItem('adminReportKey',key());try{await load();status.style.color='#047857';status.textContent='Key saved for this browser session.';}catch(e){status.style.color='#b91c1c';status.textContent=e.message}};
   document.getElementById('revenueLoad').onclick=async()=>{try{await load();}catch(e){status.textContent=e.message}};
   document.getElementById('revenueDownload').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([report.csv],{type:'text/csv'}));a.download='revenue-report.csv';a.click()};
 });
