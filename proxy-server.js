@@ -241,6 +241,22 @@ CREATE TABLE IF NOT EXISTS coach_timesheet_activities (
   id SERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, is_active BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS coach_timesheet_headers (
+  timesheet_id BIGSERIAL PRIMARY KEY, coach_id TEXT, coach_name TEXT NOT NULL,
+  period_month DATE NOT NULL, status TEXT NOT NULL DEFAULT 'draft',
+  submitted_by TEXT, submitted_at TIMESTAMPTZ, approved_by TEXT, approved_at TIMESTAMPTZ,
+  rejected_by TEXT, rejected_at TIMESTAMPTZ, rejection_comments TEXT,
+  created_by TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by TEXT, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (coach_name, period_month)
+);
+CREATE TABLE IF NOT EXISTS coach_timesheet_details (
+  detail_id BIGSERIAL PRIMARY KEY, timesheet_id BIGINT NOT NULL REFERENCES coach_timesheet_headers(timesheet_id) ON DELETE CASCADE,
+  entry_date DATE NOT NULL, day TEXT, activities TEXT NOT NULL, notes TEXT,
+  created_by TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by TEXT, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (timesheet_id, entry_date)
+);
 CREATE TABLE IF NOT EXISTS coach_timesheet_entries (
   id SERIAL PRIMARY KEY, coach_name TEXT NOT NULL, period_month DATE NOT NULL,
   entry_date DATE NOT NULL, activity TEXT NOT NULL, notes TEXT,
@@ -258,6 +274,13 @@ CREATE TABLE IF NOT EXISTS coach_timesheet_summaries (
 );`;
 pool.query(createTimesheetTablesSQL)
   .then(async () => {
+    await pool.query(`INSERT INTO coach_timesheet_headers (coach_name, period_month, status, submitted_at, rejected_at, rejection_comments, created_by, updated_by)
+      SELECT coach_name, period_month, COALESCE(MAX(status), 'draft'), MAX(submitted_at), MAX(rejected_at), MAX(rejection_comments), 'migration', 'migration'
+      FROM coach_timesheet_entries GROUP BY coach_name, period_month ON CONFLICT (coach_name, period_month) DO NOTHING`);
+    await pool.query(`INSERT INTO coach_timesheet_details (timesheet_id, entry_date, day, activities, notes, created_by, updated_by)
+      SELECT h.timesheet_id, e.entry_date, TRIM(TO_CHAR(e.entry_date, 'Day')), e.activity, e.notes, 'migration', 'migration'
+      FROM coach_timesheet_entries e JOIN coach_timesheet_headers h ON h.coach_name=e.coach_name AND h.period_month=e.period_month
+      ON CONFLICT (timesheet_id, entry_date) DO NOTHING`);
     await pool.query(`INSERT INTO coach_timesheet_activities (name) VALUES
       ('Group Coaching'), ('One-on-One Coaching'), ('Coaching Plan Preparation'),
       ('Plan Distribution & Monitoring'), ('Assistant Coach Scheduling'), ('Organizing Practice Matches'),
@@ -1017,6 +1040,11 @@ async function saveBatchAssignments({ subscriptionId, batchIds, fromDate, closeE
 
   try {
     await client.query('BEGIN');
+    const headerResult = await client.query(`INSERT INTO coach_timesheet_headers (coach_name, period_month, status, submitted_by, submitted_at, created_by, updated_by)
+      VALUES ($1, ($2 || '-01')::date, $3, $1, CASE WHEN $3='submitted' THEN NOW() ELSE NULL END, $1, $1)
+      ON CONFLICT (coach_name, period_month) DO UPDATE SET status=EXCLUDED.status, submitted_by=CASE WHEN EXCLUDED.status='submitted' THEN EXCLUDED.submitted_by ELSE coach_timesheet_headers.submitted_by END, submitted_at=CASE WHEN EXCLUDED.status='submitted' THEN NOW() ELSE coach_timesheet_headers.submitted_at END, updated_by=$1, updated_at=NOW()
+      RETURNING timesheet_id`, [coachName, month, submit ? 'submitted' : 'draft']);
+    const timesheetId = headerResult.rows[0].timesheet_id;
 
     const batchCheck = await client.query(
       'SELECT batch_id FROM batches WHERE batch_id = ANY($1::int[])',
@@ -2828,6 +2856,10 @@ app.post('/coach/timesheet', async (req, res) => {
     for (const entry of entries) {
       const activities = normalizeActivities(entry);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(entry.date || '')) || !activities.length) continue;
+      await client.query(`INSERT INTO coach_timesheet_details (timesheet_id, entry_date, day, activities, notes, created_by, updated_by)
+        VALUES ($1, $2::date, TRIM(TO_CHAR($2::date, 'Day')), $3, $4, $5, $5)
+        ON CONFLICT (timesheet_id, entry_date) DO UPDATE SET activities=EXCLUDED.activities, notes=EXCLUDED.notes, updated_by=EXCLUDED.updated_by, updated_at=NOW()`,
+        [timesheetId, entry.date, activities.join(', '), String(entry.notes || '').trim(), coachName]);
       await client.query(`INSERT INTO coach_timesheet_entries (coach_name, period_month, entry_date, activity, notes, status, submitted_at, rejected_at, rejection_comments, updated_at)
         VALUES ($1, ($2 || '-01')::date, $3::date, $4, $5, $6, CASE WHEN $6 = 'submitted' THEN NOW() ELSE NULL END, NULL, NULL, NOW())
         ON CONFLICT (coach_name, period_month, entry_date) DO UPDATE SET activity = EXCLUDED.activity, notes = EXCLUDED.notes, status = EXCLUDED.status, submitted_at = CASE WHEN EXCLUDED.status = 'submitted' THEN NOW() ELSE coach_timesheet_entries.submitted_at END, rejected_at = NULL, rejection_comments = NULL, updated_at = NOW()`,
