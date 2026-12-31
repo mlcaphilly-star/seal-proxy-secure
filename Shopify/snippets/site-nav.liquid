@@ -186,4 +186,5 @@
       </div>
     </li>
   {% endif %}
+  {% if is_admin_customer %}<li><a href="/pages/approve-timesheets" class="site-nav__link site-nav__link--main{% if page.handle == 'approve-timesheets' %} site-nav__link--active{% endif %}"><span class="site-nav__label">Approve Timesheets</span></a></li>{% endif %}
 </ul>

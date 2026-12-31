@@ -245,7 +245,7 @@ CREATE TABLE IF NOT EXISTS coach_timesheet_entries (
   id SERIAL PRIMARY KEY, coach_name TEXT NOT NULL, period_month DATE NOT NULL,
   entry_date DATE NOT NULL, activity TEXT NOT NULL, notes TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  status TEXT NOT NULL DEFAULT 'draft', submitted_at TIMESTAMPTZ,
+  status TEXT NOT NULL DEFAULT 'draft', submitted_at TIMESTAMPTZ, rejected_at TIMESTAMPTZ, rejection_comments TEXT,
   UNIQUE (coach_name, period_month, entry_date)
 );
 CREATE TABLE IF NOT EXISTS coach_timesheet_summaries (
@@ -267,7 +267,7 @@ pool.query(createTimesheetTablesSQL)
     console.log('coach timesheet tables ready');
   })
   .catch(err => console.error('Error creating coach timesheet tables:', err));
-pool.query("ALTER TABLE coach_timesheet_entries ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'draft', ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ")
+pool.query("ALTER TABLE coach_timesheet_entries ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'draft', ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS rejection_comments TEXT")
   .catch(err => console.error('Error adding timesheet status columns:', err));
 
 // Initialize DB table if not exists (keeps schema similar to your SQLite original)
@@ -2821,16 +2821,16 @@ app.post('/coach/timesheet', async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const { rows: lockedRows } = await client.query("SELECT 1 FROM coach_timesheet_entries WHERE coach_name = $1 AND period_month = ($2 || '-01')::date AND status = 'submitted' LIMIT 1", [coachName, month]);
+    const { rows: lockedRows } = await client.query("SELECT 1 FROM coach_timesheet_entries WHERE coach_name = $1 AND period_month = ($2 || '-01')::date AND status = 'approved' LIMIT 1", [coachName, month]);
     if (lockedRows.length) { await client.query('ROLLBACK'); return res.status(400).json({ success: false, error: 'This timesheet has already been submitted and is locked.' }); }
     const { rows: existingPtoRows } = await client.query("SELECT COUNT(*)::int AS used FROM coach_timesheet_entries WHERE coach_name = $1 AND EXTRACT(YEAR FROM period_month) = $2 AND period_month <> ($3 || '-01')::date AND activity = 'Paid Time Off'", [coachName, Number(month.slice(0, 4)), month]);
     if ((existingPtoRows[0]?.used || 0) + ptoCount > 10) { await client.query('ROLLBACK'); return res.status(400).json({ success: false, error: 'This coach has reached the annual limit of 10 Paid Time Off days.' }); }
     for (const entry of entries) {
       const activities = normalizeActivities(entry);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(entry.date || '')) || !activities.length) continue;
-      await client.query(`INSERT INTO coach_timesheet_entries (coach_name, period_month, entry_date, activity, notes, status, submitted_at, updated_at)
-        VALUES ($1, ($2 || '-01')::date, $3::date, $4, $5, $6, CASE WHEN $6 = 'submitted' THEN NOW() ELSE NULL END, NOW())
-        ON CONFLICT (coach_name, period_month, entry_date) DO UPDATE SET activity = EXCLUDED.activity, notes = EXCLUDED.notes, status = EXCLUDED.status, submitted_at = EXCLUDED.submitted_at, updated_at = NOW()`,
+      await client.query(`INSERT INTO coach_timesheet_entries (coach_name, period_month, entry_date, activity, notes, status, submitted_at, rejected_at, rejection_comments, updated_at)
+        VALUES ($1, ($2 || '-01')::date, $3::date, $4, $5, $6, CASE WHEN $6 = 'submitted' THEN NOW() ELSE NULL END, NULL, NULL, NOW())
+        ON CONFLICT (coach_name, period_month, entry_date) DO UPDATE SET activity = EXCLUDED.activity, notes = EXCLUDED.notes, status = EXCLUDED.status, submitted_at = CASE WHEN EXCLUDED.status = 'submitted' THEN NOW() ELSE coach_timesheet_entries.submitted_at END, rejected_at = NULL, rejection_comments = NULL, updated_at = NOW()`,
         [coachName, month, entry.date, activities.join(', '), String(entry.notes || '').trim(), submit ? 'submitted' : 'draft']);
     }
     const hours = 173.33;
@@ -2862,6 +2862,26 @@ app.post('/coach/timesheet', async (req, res) => {
     return res.json({ success: true, summary: { coach_name: coachName, month, working_days: workingDays, hours, hours_per_day: hoursPerDay, unpaid_days: unpaidDays, unpaid_hours: unpaidHours, net_hours: netHours }, pto_used: ptoCount, pto_available: 10 - ptoCount });
   } catch (err) { await client.query('ROLLBACK'); console.error('Timesheet save error:', err); return res.status(500).json({ success: false, error: 'Could not save timesheet.' }); }
   finally { client.release(); }
+});
+
+app.get('/admin/timesheets/pending', async (req, res) => {
+  if (!requireAdminKey(req, res)) return;
+  try { const { rows } = await pool.query("SELECT coach_name, period_month::text AS month, MAX(submitted_at) AS submitted_at, MAX(status) AS status, MAX(rejection_comments) AS rejection_comments FROM coach_timesheet_entries WHERE status IN ('submitted','rejected') GROUP BY coach_name, period_month ORDER BY submitted_at DESC"); return res.json({ success: true, timesheets: rows }); }
+  catch (err) { return res.status(500).json({ success: false, error: 'Failed to load pending timesheets.' }); }
+});
+
+app.post('/admin/timesheets/:coach/:month/approve', async (req, res) => {
+  if (!requireAdminKey(req, res)) return;
+  try { await pool.query("UPDATE coach_timesheet_entries SET status='approved', updated_at=NOW() WHERE coach_name=$1 AND period_month=($2 || '-01')::date", [req.params.coach, req.params.month]); return res.json({ success: true, status: 'approved' }); }
+  catch (err) { return res.status(500).json({ success: false, error: 'Failed to approve timesheet.' }); }
+});
+
+app.post('/admin/timesheets/:coach/:month/reject', async (req, res) => {
+  if (!requireAdminKey(req, res)) return;
+  const comments = String(req.body.comments || '').trim();
+  if (!comments) return res.status(400).json({ success: false, error: 'Rejection comments are required.' });
+  try { await pool.query("UPDATE coach_timesheet_entries SET status='rejected', rejected_at=NOW(), rejection_comments=$3, updated_at=NOW() WHERE coach_name=$1 AND period_month=($2 || '-01')::date", [req.params.coach, req.params.month, comments]); return res.json({ success: true, status: 'rejected', comments }); }
+  catch (err) { return res.status(500).json({ success: false, error: 'Failed to reject timesheet.' }); }
 });
 
 app.get('/coach/vacation-report', async (req, res) => {
