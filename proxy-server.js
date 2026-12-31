@@ -245,6 +245,7 @@ CREATE TABLE IF NOT EXISTS coach_timesheet_entries (
   id SERIAL PRIMARY KEY, coach_name TEXT NOT NULL, period_month DATE NOT NULL,
   entry_date DATE NOT NULL, activity TEXT NOT NULL, notes TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  status TEXT NOT NULL DEFAULT 'draft', submitted_at TIMESTAMPTZ,
   UNIQUE (coach_name, period_month, entry_date)
 );
 CREATE TABLE IF NOT EXISTS coach_timesheet_summaries (
@@ -266,6 +267,8 @@ pool.query(createTimesheetTablesSQL)
     console.log('coach timesheet tables ready');
   })
   .catch(err => console.error('Error creating coach timesheet tables:', err));
+pool.query("ALTER TABLE coach_timesheet_entries ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'draft', ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ")
+  .catch(err => console.error('Error adding timesheet status columns:', err));
 
 // Initialize DB table if not exists (keeps schema similar to your SQLite original)
 const createTableSQL = `
@@ -2798,10 +2801,18 @@ app.get('/coach/timesheet/pto', async (req, res) => {
   } catch (err) { console.error('Timesheet PTO error:', err); return res.status(500).json({ success: false, error: 'Failed to calculate PTO.' }); }
 });
 
+app.get('/coach/timesheet/entries', async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT entry_date, activity, notes, status FROM coach_timesheet_entries WHERE coach_name = $1 AND period_month = ($2 || \'-01\')::date ORDER BY entry_date', [String(req.query.coach_name || '').trim(), String(req.query.month || '').trim()]);
+    return res.json({ success: true, entries: rows });
+  } catch (err) { return res.status(500).json({ success: false, error: 'Failed to load saved entries.' }); }
+});
+
 app.post('/coach/timesheet', async (req, res) => {
   const coachName = String(req.body.coach_name || '').trim();
   const month = String(req.body.month || '').trim();
   const entries = Array.isArray(req.body.entries) ? req.body.entries : [];
+  const submit = req.body.submit === true || req.body.submit === 'true' || req.body.submit === '1';
   if (!coachName || !/^\d{4}-\d{2}$/.test(month) || !entries.length) return res.status(400).json({ success: false, error: 'Coach, month, and entries are required.' });
   const normalizeActivities = entry => Array.isArray(entry.activity) ? entry.activity.map(value => String(value).trim()).filter(Boolean) : String(entry.activity || '').split(',').map(value => value.trim()).filter(Boolean);
   if (entries.some(entry => { const activities = normalizeActivities(entry); return activities.some(activity => activity === 'Paid Time Off' || activity === 'Unpaid Personal Time Off') && activities.length > 1; })) return res.status(400).json({ success: false, error: 'A PTO activity cannot be combined with another activity on the same day.' });
@@ -2810,15 +2821,17 @@ app.post('/coach/timesheet', async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const { rows: lockedRows } = await client.query("SELECT 1 FROM coach_timesheet_entries WHERE coach_name = $1 AND period_month = ($2 || '-01')::date AND status = 'submitted' LIMIT 1", [coachName, month]);
+    if (lockedRows.length) { await client.query('ROLLBACK'); return res.status(400).json({ success: false, error: 'This timesheet has already been submitted and is locked.' }); }
     const { rows: existingPtoRows } = await client.query("SELECT COUNT(*)::int AS used FROM coach_timesheet_entries WHERE coach_name = $1 AND EXTRACT(YEAR FROM period_month) = $2 AND period_month <> ($3 || '-01')::date AND activity = 'Paid Time Off'", [coachName, Number(month.slice(0, 4)), month]);
     if ((existingPtoRows[0]?.used || 0) + ptoCount > 10) { await client.query('ROLLBACK'); return res.status(400).json({ success: false, error: 'This coach has reached the annual limit of 10 Paid Time Off days.' }); }
     for (const entry of entries) {
       const activities = normalizeActivities(entry);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(entry.date || '')) || !activities.length) continue;
-      await client.query(`INSERT INTO coach_timesheet_entries (coach_name, period_month, entry_date, activity, notes, updated_at)
-        VALUES ($1, ($2 || '-01')::date, $3::date, $4, $5, NOW())
-        ON CONFLICT (coach_name, period_month, entry_date) DO UPDATE SET activity = EXCLUDED.activity, notes = EXCLUDED.notes, updated_at = NOW()`,
-        [coachName, month, entry.date, activities.join(', '), String(entry.notes || '').trim()]);
+      await client.query(`INSERT INTO coach_timesheet_entries (coach_name, period_month, entry_date, activity, notes, status, submitted_at, updated_at)
+        VALUES ($1, ($2 || '-01')::date, $3::date, $4, $5, $6, CASE WHEN $6 = 'submitted' THEN NOW() ELSE NULL END, NOW())
+        ON CONFLICT (coach_name, period_month, entry_date) DO UPDATE SET activity = EXCLUDED.activity, notes = EXCLUDED.notes, status = EXCLUDED.status, submitted_at = EXCLUDED.submitted_at, updated_at = NOW()`,
+        [coachName, month, entry.date, activities.join(', '), String(entry.notes || '').trim(), submit ? 'submitted' : 'draft']);
     }
     const hours = 173.33;
     const periodParts = month.split('-').map(Number);
