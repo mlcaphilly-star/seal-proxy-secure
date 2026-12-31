@@ -4,6 +4,7 @@
   <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;"><label style="font-weight:600;">Admin Key <input id="revenueAdminKey" type="password" style="padding:.6rem;border:1px solid #cbd5e1;border-radius:6px;"></label>
   <button id="revenueUseKey" type="button" style="padding:.65rem 1rem;border:0;border-radius:6px;background:#f58220;color:#fff;font-weight:700;">Use Key</button></div>
   <p id="revenueStatus" role="status" style="font-weight:600;color:#b91c1c;"></p>
+  <div style="border:1px solid #dbe3ec;border-radius:8px;padding:1rem;margin-bottom:1rem;"><h2 style="font-size:1.15rem;margin:0 0 .75rem;">Yearly Revenue Estimated Vs Actuals</h2>
   <div id="revenueFilters" hidden style="display:flex;gap:.75rem;align-items:end;flex-wrap:wrap;margin:1rem 0;padding:1rem;background:#f3f6fa;border-radius:8px;">
     <label>Year <select id="revenueYear"></select></label>
     <label>Month <select id="revenueMonth"><option value="all">All months</option></select></label>
@@ -11,15 +12,15 @@
     <button id="revenueLoad" type="button" style="padding:.65rem 1rem;border:0;border-radius:6px;background:#0b2340;color:#fff;font-weight:700;">Load Report</button>
     <button id="revenueDownload" type="button" hidden style="padding:.65rem 1rem;border:0;border-radius:6px;background:#f58220;color:#fff;font-weight:700;">Download CSV</button>
   </div>
-  <div id="revenueTable" style="overflow:auto;"></div>
+  <div id="revenueTable" style="overflow:auto;"></div></div>
   <hr style="margin:2rem 0;border:0;border-top:1px solid #e5e7eb;">
   <h2>Additional Reports</h2>
   <div style="display:grid;grid-template-columns:1fr;gap:.75rem;">
-    <div><button class="extraReport" data-path="/admin/seal-report" type="button">Active Seal Subscription Report</button></div>
-    <div><button class="extraReport" data-path="/admin/outdoor-warminster-participants" type="button">Outdoor Coaching Participants</button></div>
-    <div><button id="currentVacationsReport" type="button">Current Vacations</button></div>
-    <div><label>Active Participants Product <select id="participantProduct"><option value="">Load products first</option></select></label> <button id="loadParticipantProducts" type="button">Load Products</button> <button id="participantReport" type="button">Download Participants</button></div>
-    <div><label>Upcoming Payments Month <input id="upcomingReportMonth" type="month"></label> <button id="upcomingReport" type="button">Download Upcoming Payments</button></div>
+    <div style="border:1px solid #dbe3ec;border-radius:8px;padding:1rem;"><h3 style="margin:0 0 .65rem;">Active Seal Subscription Report</h3><button class="extraReport" data-path="/admin/seal-report" type="button">Open Report</button></div>
+    <div style="border:1px solid #dbe3ec;border-radius:8px;padding:1rem;"><h3 style="margin:0 0 .65rem;">Outdoor Coaching Participants</h3><button class="extraReport" data-path="/admin/outdoor-warminster-participants" type="button">Open Report</button></div>
+    <div style="border:1px solid #dbe3ec;border-radius:8px;padding:1rem;"><h3 style="margin:0 0 .65rem;">Current Vacations</h3><button id="currentVacationsReport" type="button">Open Report</button></div>
+    <div style="border:1px solid #dbe3ec;border-radius:8px;padding:1rem;"><h3 style="margin:0 0 .65rem;">Active Participants Product</h3><label>Product <select id="participantProduct"><option value="">Load products first</option></select></label> <button id="loadParticipantProducts" type="button">Load Products</button> <button id="participantReport" type="button">Download Participants</button></div>
+    <div style="border:1px solid #dbe3ec;border-radius:8px;padding:1rem;"><h3 style="margin:0 0 .65rem;">Upcoming Payments</h3><label>Month <input id="upcomingReportMonth" type="month"></label> <button id="upcomingReport" type="button">Download Upcoming Payments</button></div>
   </div>
 </section>
 <script>
