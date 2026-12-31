@@ -1,0 +1,34 @@
+<section class="admin-revenue-reports" style="max-width:1200px;margin:auto;padding:2rem;">
+  <h1>Revenue Reports</h1>
+  <label>Admin Key <input id="revenueAdminKey" type="password"></label>
+  <button id="revenueUseKey" type="button">Use Key</button>
+  <p id="revenueStatus" role="status"></p>
+  <div id="revenueFilters" hidden style="display:flex;gap:.75rem;flex-wrap:wrap;margin:1rem 0;">
+    <label>Year <select id="revenueYear"></select></label>
+    <label>Month <select id="revenueMonth"><option value="all">All months</option></select></label>
+    <label>Category <select id="revenueCategory"><option value="all">All categories</option></select></label>
+    <button id="revenueLoad" type="button">Load Report</button>
+    <button id="revenueDownload" type="button" hidden>Download CSV</button>
+  </div>
+  <div id="revenueTable" style="overflow:auto;"></div>
+</section>
+<script>
+document.addEventListener('DOMContentLoaded',()=>{
+  const B='https://seal-proxy-secure.onrender.com',key=()=>document.getElementById('revenueAdminKey').value;
+  const status=document.getElementById('revenueStatus'),filters=document.getElementById('revenueFilters'),table=document.getElementById('revenueTable');
+  let report=null;
+  const money=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+  function render(){if(!report)return; const y=document.getElementById('revenueYear'),m=document.getElementById('revenueMonth'),c=document.getElementById('revenueCategory');
+    y.innerHTML=[reportYear-1,reportYear,reportYear+1,reportYear+2].map(v=>`<option>${v}</option>`).join('');
+    m.innerHTML='<option value="all">All months</option>'+report.months.map((v,i)=>`<option value="${i}">${v}</option>`).join('');
+    c.innerHTML='<option value="all">All categories</option>'+report.groups.map((v,i)=>`<option value="${i}">${v}</option>`).join('');
+    const t=document.createElement('table'); t.style.whiteSpace='nowrap'; const h=t.createTHead().insertRow(); report.columns.forEach(x=>{const th=document.createElement('th');th.textContent=x;h.appendChild(th)});
+    const body=t.createTBody(); report.rows.forEach(([label,...vals])=>{const r=body.insertRow();const th=document.createElement('th');th.textContent=label;r.appendChild(th);vals.forEach(v=>r.insertCell().textContent=typeof v==='string'&&v.endsWith('%')||v==='N/A'?v:money.format(Number(v)))}); table.replaceChildren(t);
+  }
+  let reportYear=new Date().getFullYear();
+  async function load(){const response=await fetch(B+'/admin/coaching-payment-report?format=json&year='+encodeURIComponent(document.getElementById('revenueYear').value||reportYear)+'&key='+encodeURIComponent(key()));if(!response.ok)throw Error('Could not load the revenue report.');report=await response.json();reportYear=Number(String(report.months[0]).slice(-4));render();filters.hidden=false;document.getElementById('revenueDownload').hidden=false;}
+  document.getElementById('revenueUseKey').onclick=async()=>{try{await load();status.textContent='';}catch(e){status.textContent=e.message}};
+  document.getElementById('revenueLoad').onclick=async()=>{try{await load();}catch(e){status.textContent=e.message}};
+  document.getElementById('revenueDownload').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([report.csv],{type:'text/csv'}));a.download='revenue-report.csv';a.click()};
+});
+</script>
