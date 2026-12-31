@@ -11,6 +11,17 @@
     <button id="revenueDownload" type="button" hidden style="padding:.65rem 1rem;border:0;border-radius:6px;background:#f58220;color:#fff;font-weight:700;">Download CSV</button>
   </div>
   <div id="revenueTable" style="overflow:auto;"></div>
+  <hr style="margin:2rem 0;border:0;border-top:1px solid #e5e7eb;">
+  <h2>Additional Reports</h2>
+  <div style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end;">
+    <button class="extraReport" data-path="/admin/seal-report" type="button">Active Seal Subscription Report</button>
+    <button class="extraReport" data-path="/admin/outdoor-warminster-participants" type="button">Outdoor Coaching Participants</button>
+    <button id="currentVacationsReport" type="button">Current Vacations</button>
+    <label>Active Participants Product <input id="participantProduct" placeholder="Product title"></label>
+    <button id="participantReport" type="button">Download Participants</button>
+    <label>Upcoming Payments Month <input id="upcomingReportMonth" type="month"></label>
+    <button id="upcomingReport" type="button">Download Upcoming Payments</button>
+  </div>
 </section>
 <script>
 document.addEventListener('DOMContentLoaded',()=>{
@@ -33,5 +44,10 @@ document.addEventListener('DOMContentLoaded',()=>{
   document.getElementById('revenueUseKey').onclick=async()=>{localStorage.setItem('adminReportKey',key());status.style.color='#047857';status.textContent='Key saved for this browser session.';try{await load();}catch(e){status.style.color='#b91c1c';status.textContent=e.message}};
   document.getElementById('revenueLoad').onclick=async()=>{try{await load();}catch(e){status.textContent=e.message}};
   document.getElementById('revenueDownload').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([report.csv],{type:'text/csv'}));a.download='revenue-report.csv';a.click()};
+  const extraUrl=(path,params={})=>{const u=new URL(B+path);u.searchParams.set('key',key());Object.entries(params).forEach(([k,v])=>{if(v)u.searchParams.set(k,v)});return u.toString()};
+  document.querySelectorAll('.extraReport').forEach(b=>b.onclick=()=>window.open(extraUrl(b.dataset.path),'_blank'));
+  document.getElementById('currentVacationsReport').onclick=()=>window.open(extraUrl('/admin/current-vacations'),'_blank');
+  document.getElementById('participantReport').onclick=()=>{const p=document.getElementById('participantProduct').value.trim();if(p)window.open(extraUrl('/admin/product-participants',{product_title:p}),'_blank');};
+  document.getElementById('upcomingReport').onclick=()=>{const m=document.getElementById('upcomingReportMonth').value;if(m)window.open(extraUrl('/seal-upcoming-payments',{month:m}),'_blank');};
 });
 </script>
