@@ -2804,6 +2804,7 @@ app.post('/coach/timesheet', async (req, res) => {
   const entries = Array.isArray(req.body.entries) ? req.body.entries : [];
   if (!coachName || !/^\d{4}-\d{2}$/.test(month) || !entries.length) return res.status(400).json({ success: false, error: 'Coach, month, and entries are required.' });
   const normalizeActivities = entry => Array.isArray(entry.activity) ? entry.activity.map(value => String(value).trim()).filter(Boolean) : String(entry.activity || '').split(',').map(value => value.trim()).filter(Boolean);
+  if (entries.some(entry => { const activities = normalizeActivities(entry); return activities.some(activity => activity === 'Paid Time Off' || activity === 'Unpaid Personal Time Off') && activities.length > 1; })) return res.status(400).json({ success: false, error: 'A PTO activity cannot be combined with another activity on the same day.' });
   const ptoCount = entries.filter(entry => normalizeActivities(entry).includes('Paid Time Off')).length;
   if (ptoCount > 10) return res.status(400).json({ success: false, error: 'A maximum of 10 PTO days is allowed per timesheet month.' });
   const client = await pool.connect();
