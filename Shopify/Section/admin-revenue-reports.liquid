@@ -13,15 +13,12 @@
   <div id="revenueTable" style="overflow:auto;"></div>
   <hr style="margin:2rem 0;border:0;border-top:1px solid #e5e7eb;">
   <h2>Additional Reports</h2>
-  <div style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end;">
-    <button class="extraReport" data-path="/admin/seal-report" type="button">Active Seal Subscription Report</button>
-    <button class="extraReport" data-path="/admin/outdoor-warminster-participants" type="button">Outdoor Coaching Participants</button>
-    <button id="currentVacationsReport" type="button">Current Vacations</button>
-    <label>Active Participants Product <select id="participantProduct"><option value="">Load products first</option></select></label>
-    <button id="loadParticipantProducts" type="button">Load Products</button>
-    <button id="participantReport" type="button">Download Participants</button>
-    <label>Upcoming Payments Month <input id="upcomingReportMonth" type="month"></label>
-    <button id="upcomingReport" type="button">Download Upcoming Payments</button>
+  <div style="display:grid;grid-template-columns:1fr;gap:.75rem;">
+    <div><button class="extraReport" data-path="/admin/seal-report" type="button">Active Seal Subscription Report</button></div>
+    <div><button class="extraReport" data-path="/admin/outdoor-warminster-participants" type="button">Outdoor Coaching Participants</button></div>
+    <div><button id="currentVacationsReport" type="button">Current Vacations</button></div>
+    <div><label>Active Participants Product <select id="participantProduct"><option value="">Load products first</option></select></label> <button id="loadParticipantProducts" type="button">Load Products</button> <button id="participantReport" type="button">Download Participants</button></div>
+    <div><label>Upcoming Payments Month <input id="upcomingReportMonth" type="month"></label> <button id="upcomingReport" type="button">Download Upcoming Payments</button></div>
   </div>
 </section>
 <script>
