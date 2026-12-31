@@ -2933,7 +2933,7 @@ app.get('/admin/timesheets/pending', async (req, res) => {
 
 app.post('/admin/timesheets/:coach/:month/approve', async (req, res) => {
   if (!requireAdminKey(req, res)) return;
-  try { await pool.query("UPDATE coach_timesheet_entries SET status='approved', updated_at=NOW() WHERE coach_name=$1 AND period_month=($2 || '-01')::date", [req.params.coach, req.params.month]); return res.json({ success: true, status: 'approved' }); }
+  try { await pool.query("UPDATE coach_timesheet_headers SET status='approved', approved_by=$1, approved_at=NOW(), updated_by=$1, updated_at=NOW() WHERE coach_name=$2 AND period_month=($3 || '-01')::date", ['admin', req.params.coach, req.params.month]); await pool.query("UPDATE coach_timesheet_entries SET status='approved', updated_at=NOW() WHERE coach_name=$1 AND period_month=($2 || '-01')::date", [req.params.coach, req.params.month]); return res.json({ success: true, status: 'approved' }); }
   catch (err) { return res.status(500).json({ success: false, error: 'Failed to approve timesheet.' }); }
 });
 
@@ -2941,7 +2941,7 @@ app.post('/admin/timesheets/:coach/:month/reject', async (req, res) => {
   if (!requireAdminKey(req, res)) return;
   const comments = String(req.body.comments || '').trim();
   if (!comments) return res.status(400).json({ success: false, error: 'Rejection comments are required.' });
-  try { await pool.query("UPDATE coach_timesheet_entries SET status='rejected', rejected_at=NOW(), rejection_comments=$3, updated_at=NOW() WHERE coach_name=$1 AND period_month=($2 || '-01')::date", [req.params.coach, req.params.month, comments]); return res.json({ success: true, status: 'rejected', comments }); }
+  try { await pool.query("UPDATE coach_timesheet_headers SET status='rejected', rejected_by=$1, rejected_at=NOW(), rejection_comments=$2, updated_by=$1, updated_at=NOW() WHERE coach_name=$3 AND period_month=($4 || '-01')::date", ['admin', comments, req.params.coach, req.params.month]); await pool.query("UPDATE coach_timesheet_entries SET status='rejected', rejected_at=NOW(), rejection_comments=$3, updated_at=NOW() WHERE coach_name=$1 AND period_month=($2 || '-01')::date", [req.params.coach, req.params.month, comments]); return res.json({ success: true, status: 'rejected', comments }); }
   catch (err) { return res.status(500).json({ success: false, error: 'Failed to reject timesheet.' }); }
 });
 
