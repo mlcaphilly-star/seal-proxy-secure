@@ -2934,7 +2934,7 @@ app.get('/admin/timesheets/pending', async (req, res) => {
 
 app.post('/admin/timesheets/:coach/:month/approve', async (req, res) => {
   if (!requireAdminKey(req, res)) return;
-  try { await pool.query("UPDATE coach_timesheet_headers SET status='approved', approved_by=$1, approved_at=NOW(), updated_by=$1, updated_at=NOW() WHERE coach_name=$2 AND period_month=($3 || '-01')::date", ['admin', req.params.coach, req.params.month]); await pool.query("UPDATE coach_timesheet_entries SET status='approved', updated_at=NOW() WHERE coach_name=$1 AND period_month=($2 || '-01')::date", [req.params.coach, req.params.month]); return res.json({ success: true, status: 'approved' }); }
+  try { await pool.query("INSERT INTO coach_timesheet_headers (coach_name, period_month, status, approved_by, approved_at, created_by, updated_by) VALUES ($1, ($2 || '-01')::date, 'approved', 'admin', NOW(), 'admin', 'admin') ON CONFLICT (coach_name, period_month) DO UPDATE SET status='approved', approved_by='admin', approved_at=NOW(), updated_by='admin', updated_at=NOW()", [req.params.coach, req.params.month]); await pool.query("UPDATE coach_timesheet_entries SET status='approved', updated_at=NOW() WHERE coach_name=$1 AND period_month=($2 || '-01')::date", [req.params.coach, req.params.month]); return res.json({ success: true, status: 'approved' }); }
   catch (err) { return res.status(500).json({ success: false, error: 'Failed to approve timesheet.' }); }
 });
 
