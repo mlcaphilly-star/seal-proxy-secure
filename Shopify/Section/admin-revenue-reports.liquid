@@ -1,14 +1,14 @@
-<section class="admin-revenue-reports" style="max-width:1200px;margin:auto;padding:2rem;">
-  <h1>Revenue Reports</h1>
-  <label>Admin Key <input id="revenueAdminKey" type="password"></label>
-  <button id="revenueUseKey" type="button">Use Key</button>
-  <p id="revenueStatus" role="status"></p>
-  <div id="revenueFilters" hidden style="display:flex;gap:.75rem;flex-wrap:wrap;margin:1rem 0;">
+<section class="admin-revenue-reports" style="max-width:1200px;margin:2rem auto;padding:2rem;background:#fff;border:1px solid #e5e7eb;border-radius:12px;box-shadow:0 8px 24px rgba(8,31,59,.08);color:#0b2340;">
+  <h1 style="margin:0 0 1.25rem;color:#0b2340;">Revenue Reports</h1>
+  <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;"><label style="font-weight:600;">Admin Key <input id="revenueAdminKey" type="password" style="padding:.6rem;border:1px solid #cbd5e1;border-radius:6px;"></label>
+  <button id="revenueUseKey" type="button" style="padding:.65rem 1rem;border:0;border-radius:6px;background:#f58220;color:#fff;font-weight:700;">Use Key</button></div>
+  <p id="revenueStatus" role="status" style="font-weight:600;color:#b91c1c;"></p>
+  <div id="revenueFilters" hidden style="display:flex;gap:.75rem;align-items:end;flex-wrap:wrap;margin:1rem 0;padding:1rem;background:#f3f6fa;border-radius:8px;">
     <label>Year <select id="revenueYear"></select></label>
     <label>Month <select id="revenueMonth"><option value="all">All months</option></select></label>
     <label>Category <select id="revenueCategory"><option value="all">All categories</option></select></label>
-    <button id="revenueLoad" type="button">Load Report</button>
-    <button id="revenueDownload" type="button" hidden>Download CSV</button>
+    <button id="revenueLoad" type="button" style="padding:.65rem 1rem;border:0;border-radius:6px;background:#0b2340;color:#fff;font-weight:700;">Load Report</button>
+    <button id="revenueDownload" type="button" hidden style="padding:.65rem 1rem;border:0;border-radius:6px;background:#f58220;color:#fff;font-weight:700;">Download CSV</button>
   </div>
   <div id="revenueTable" style="overflow:auto;"></div>
 </section>
@@ -27,7 +27,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   let reportYear=new Date().getFullYear();
   async function load(){const response=await fetch(B+'/admin/coaching-payment-report?format=json&year='+encodeURIComponent(document.getElementById('revenueYear').value||reportYear)+'&key='+encodeURIComponent(key()));if(!response.ok)throw Error('Could not load the revenue report.');report=await response.json();reportYear=Number(String(report.months[0]).slice(-4));render();filters.hidden=false;document.getElementById('revenueDownload').hidden=false;}
-  document.getElementById('revenueUseKey').onclick=async()=>{try{await load();status.textContent='';}catch(e){status.textContent=e.message}};
+  const savedKey=localStorage.getItem('adminReportKey'); if(savedKey)document.getElementById('revenueAdminKey').value=savedKey;
+  document.getElementById('revenueUseKey').onclick=async()=>{localStorage.setItem('adminReportKey',key());try{await load();status.textContent='';}catch(e){status.textContent=e.message}};
   document.getElementById('revenueLoad').onclick=async()=>{try{await load();}catch(e){status.textContent=e.message}};
   document.getElementById('revenueDownload').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([report.csv],{type:'text/csv'}));a.download='revenue-report.csv';a.click()};
 });
