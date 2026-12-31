@@ -2803,17 +2803,19 @@ app.post('/coach/timesheet', async (req, res) => {
   const month = String(req.body.month || '').trim();
   const entries = Array.isArray(req.body.entries) ? req.body.entries : [];
   if (!coachName || !/^\d{4}-\d{2}$/.test(month) || !entries.length) return res.status(400).json({ success: false, error: 'Coach, month, and entries are required.' });
-  const ptoCount = entries.filter(entry => entry.activity === 'Paid Time Off').length;
+  const normalizeActivities = entry => Array.isArray(entry.activity) ? entry.activity.map(value => String(value).trim()).filter(Boolean) : String(entry.activity || '').split(',').map(value => value.trim()).filter(Boolean);
+  const ptoCount = entries.filter(entry => normalizeActivities(entry).includes('Paid Time Off')).length;
   if (ptoCount > 10) return res.status(400).json({ success: false, error: 'A maximum of 10 PTO days is allowed per timesheet month.' });
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     for (const entry of entries) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(entry.date || '')) || !String(entry.activity || '').trim()) continue;
+      const activities = normalizeActivities(entry);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(entry.date || '')) || !activities.length) continue;
       await client.query(`INSERT INTO coach_timesheet_entries (coach_name, period_month, entry_date, activity, notes, updated_at)
         VALUES ($1, ($2 || '-01')::date, $3::date, $4, $5, NOW())
         ON CONFLICT (coach_name, period_month, entry_date) DO UPDATE SET activity = EXCLUDED.activity, notes = EXCLUDED.notes, updated_at = NOW()`,
-        [coachName, month, entry.date, String(entry.activity).trim(), String(entry.notes || '').trim()]);
+        [coachName, month, entry.date, activities.join(', '), String(entry.notes || '').trim()]);
     }
     const hours = 173.33;
     const periodParts = month.split('-').map(Number);
@@ -2825,7 +2827,7 @@ app.post('/coach/timesheet', async (req, res) => {
     }
     const filledDates = new Set(entries.filter(entry => periodDates.includes(entry.date) && String(entry.activity || '').trim()).map(entry => entry.date));
     const workingDays = periodDates.length;
-    const unpaidActivity = entries.filter(entry => periodDates.includes(entry.date) && entry.activity === 'Unpaid Personal Time Off').length;
+    const unpaidActivity = entries.filter(entry => periodDates.includes(entry.date) && normalizeActivities(entry).includes('Unpaid Personal Time Off')).length;
     const unpaidDays = (workingDays - filledDates.size) + unpaidActivity;
     const hoursPerDay = hours / workingDays;
     const unpaidHours = unpaidDays * hoursPerDay;
