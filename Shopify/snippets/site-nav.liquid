@@ -186,5 +186,23 @@
       </div>
     </li>
   {% endif %}
-  {% if is_admin_customer %}<li><a href="/pages/approve-timesheets" class="site-nav__link site-nav__link--main{% if page.handle == 'approve-timesheets' %} site-nav__link--active{% endif %}"><span class="site-nav__label">Approve Timesheets</span></a></li>{% endif %}
+  {% if is_admin_customer %}
+    <li class="site-nav--has-dropdown" data-has-dropdowns>
+      <button class="site-nav__link site-nav__link--main site-nav__link--button" type="button" aria-expanded="false" aria-controls="SiteNavLabel-admin-tools">
+        <span class="site-nav__label">Admin</span>{% include 'icon-chevron-down' %}
+      </button>
+      <div class="site-nav__dropdown critical-hidden" id="SiteNavLabel-admin-tools">
+        <ul>
+          <li><a href="/pages/admin-tools#admin-settings" class="site-nav__link site-nav__child-link">Settings</a></li>
+          <li><a href="/pages/admin-tools#subscription-management" class="site-nav__link site-nav__child-link">Subscription Management</a></li>
+          <li><a href="/pages/admin-tools#admin-reports" class="site-nav__link site-nav__child-link">Revenue Reports</a></li>
+          <li><a href="/pages/admin-tools#vacation-credits" class="site-nav__link site-nav__child-link">Vacation &amp; Credits</a></li>
+          <li><a href="/pages/admin-tools#waivers-terms" class="site-nav__link site-nav__child-link">Waivers &amp; Terms</a></li>
+          <li><a href="/pages/admin-tools#batch-management" class="site-nav__link site-nav__child-link">Batch Management</a></li>
+          <li><a href="/pages/admin-tools#enrollment-tools" class="site-nav__link site-nav__child-link">Enrollment Tools</a></li>
+          <li><a href="/pages/approve-timesheets" class="site-nav__link site-nav__child-link">Approve Timesheets</a></li>
+        </ul>
+      </div>
+    </li>
+  {% endif %}
 </ul>
