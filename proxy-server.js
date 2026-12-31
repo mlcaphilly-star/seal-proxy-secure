@@ -2908,8 +2908,9 @@ app.post('/coach/timesheet/recall', async (req, res) => {
   const month = String(req.body.month || '').trim();
   if (!coachName || !/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ success: false, error: 'Coach and month are required.' });
   try {
-    const result = await pool.query("UPDATE coach_timesheet_entries SET status='draft', submitted_at=NULL, updated_at=NOW() WHERE coach_name=$1 AND period_month=($2 || '-01')::date AND status='submitted'", [coachName, month]);
+    const result = await pool.query("UPDATE coach_timesheet_headers SET status='draft', submitted_at=NULL, updated_by=$1, updated_at=NOW() WHERE coach_name=$1 AND period_month=($2 || '-01')::date AND status='submitted'", [coachName, month]);
     if (!result.rowCount) return res.status(400).json({ success: false, error: 'Only submitted timesheets can be recalled.' });
+    await pool.query("UPDATE coach_timesheet_entries SET status='draft', submitted_at=NULL, updated_at=NOW() WHERE coach_name=$1 AND period_month=($2 || '-01')::date", [coachName, month]);
     return res.json({ success: true, status: 'draft' });
   } catch (err) { return res.status(500).json({ success: false, error: 'Could not recall timesheet.' }); }
 });
