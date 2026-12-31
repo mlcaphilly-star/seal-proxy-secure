@@ -2831,7 +2831,7 @@ app.get('/coach/timesheet/pto', async (req, res) => {
 
 app.get('/coach/timesheet/entries', async (req, res) => {
   try {
-    const { rows } = await pool.query(`SELECT d.entry_date, d.activities AS activity, d.notes, h.status
+    const { rows } = await pool.query(`SELECT d.entry_date, d.activities AS activity, d.notes, h.status, h.rejection_comments
       FROM coach_timesheet_headers h LEFT JOIN coach_timesheet_details d ON d.timesheet_id=h.timesheet_id
       WHERE h.coach_name=$1 AND h.period_month=($2 || '-01')::date ORDER BY d.entry_date`, [String(req.query.coach_name || '').trim(), String(req.query.month || '').trim()]);
     return res.json({ success: true, entries: rows, status: rows[0]?.status || 'draft', rejection_comments: rows[0]?.rejection_comments || null });
