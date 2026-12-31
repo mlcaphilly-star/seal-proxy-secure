@@ -2914,6 +2914,17 @@ app.post('/coach/timesheet/recall', async (req, res) => {
   } catch (err) { return res.status(500).json({ success: false, error: 'Could not recall timesheet.' }); }
 });
 
+app.post('/coach/timesheet/submit', async (req, res) => {
+  const coachName = String(req.body.coach_name || '').trim();
+  const month = String(req.body.month || '').trim();
+  if (!coachName || !/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ success: false, error: 'Coach and month are required.' });
+  try {
+    const result = await pool.query("UPDATE coach_timesheet_headers SET status='submitted', submitted_by=$1, submitted_at=NOW(), updated_by=$1, updated_at=NOW() WHERE coach_name=$1 AND period_month=($2 || '-01')::date AND status IN ('draft','rejected')", [coachName, month]);
+    if (!result.rowCount) return res.status(400).json({ success: false, error: 'Save the timesheet before submitting it.' });
+    return res.json({ success: true, status: 'submitted' });
+  } catch (err) { return res.status(500).json({ success: false, error: 'Could not submit timesheet.' }); }
+});
+
 app.get('/admin/timesheets/pending', async (req, res) => {
   if (!requireAdminKey(req, res)) return;
   try { const { rows } = await pool.query("SELECT coach_name, period_month::text AS month, MAX(submitted_at) AS submitted_at, MAX(status) AS status, MAX(rejection_comments) AS rejection_comments FROM coach_timesheet_entries WHERE status IN ('submitted','rejected') GROUP BY coach_name, period_month ORDER BY submitted_at DESC"); return res.json({ success: true, timesheets: rows }); }
