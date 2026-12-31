@@ -236,6 +236,37 @@ app.post('/shopify/order-created', express.raw({ type: 'application/json' }), ha
 app.use(express.json({ limit: '8mb' }));
 app.use(express.urlencoded({ extended: true }));
 
+const createTimesheetTablesSQL = `
+CREATE TABLE IF NOT EXISTS coach_timesheet_activities (
+  id SERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, is_active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS coach_timesheet_entries (
+  id SERIAL PRIMARY KEY, coach_name TEXT NOT NULL, period_month DATE NOT NULL,
+  entry_date DATE NOT NULL, activity TEXT NOT NULL, notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (coach_name, period_month, entry_date)
+);
+CREATE TABLE IF NOT EXISTS coach_timesheet_summaries (
+  id SERIAL PRIMARY KEY, coach_name TEXT NOT NULL, period_month DATE NOT NULL,
+  working_days INT NOT NULL DEFAULT 0, hours NUMERIC(12,6) NOT NULL DEFAULT 0,
+  hours_per_day NUMERIC(12,9) NOT NULL DEFAULT 6.666538462,
+  unpaid_days INT NOT NULL DEFAULT 0, unpaid_hours NUMERIC(12,6) NOT NULL DEFAULT 0,
+  net_hours NUMERIC(12,6) NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE (coach_name, period_month)
+);`;
+pool.query(createTimesheetTablesSQL)
+  .then(async () => {
+    await pool.query(`INSERT INTO coach_timesheet_activities (name) VALUES
+      ('Group Coaching'), ('One-on-One Coaching'), ('Coaching Plan Preparation'),
+      ('Plan Distribution & Monitoring'), ('Assistant Coach Scheduling'), ('Organizing Practice Matches'),
+      ('Team Structure & Role Assignment'), ('National Tournament Coordination'), ('Travel for Competitions'),
+      ('Participant Progress Reports'), ('Goal Setting'), ('Progress Feedback'), ('Paid Time Off'),
+      ('Unpaid Personal Time Off') ON CONFLICT (name) DO NOTHING`);
+    console.log('coach timesheet tables ready');
+  })
+  .catch(err => console.error('Error creating coach timesheet tables:', err));
+
 // Initialize DB table if not exists (keeps schema similar to your SQLite original)
 const createTableSQL = `
 CREATE TABLE IF NOT EXISTS vacation_requests (
@@ -2732,6 +2763,67 @@ app.get('/coach/participants/details-search', async (req, res) => {
     console.error('Coach participant details search error:', err);
     return res.status(500).json({ success: false, error: 'Failed to search participants.' });
   }
+});
+
+app.get('/coach/timesheet/activities', async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT name FROM coach_timesheet_activities WHERE is_active = true ORDER BY name');
+    return res.json({ success: true, activities: rows.map(row => row.name) });
+  } catch (err) { console.error('Timesheet activities error:', err); return res.status(500).json({ success: false, error: 'Failed to load activities.' }); }
+});
+
+app.get('/coach/timesheet/pto', async (req, res) => {
+  try {
+    const coachName = String(req.query.coach_name || '').trim();
+    const month = String(req.query.month || '').trim();
+    const { rows } = await pool.query("SELECT COUNT(*)::int AS used FROM coach_timesheet_entries WHERE coach_name = $1 AND period_month = ($2 || '-01')::date AND activity = 'Paid Time Off'", [coachName, month]);
+    return res.json({ success: true, used: rows[0]?.used || 0, available: Math.max(0, 10 - (rows[0]?.used || 0)) });
+  } catch (err) { console.error('Timesheet PTO error:', err); return res.status(500).json({ success: false, error: 'Failed to calculate PTO.' }); }
+});
+
+app.post('/coach/timesheet', async (req, res) => {
+  const coachName = String(req.body.coach_name || '').trim();
+  const month = String(req.body.month || '').trim();
+  const entries = Array.isArray(req.body.entries) ? req.body.entries : [];
+  if (!coachName || !/^\d{4}-\d{2}$/.test(month) || !entries.length) return res.status(400).json({ success: false, error: 'Coach, month, and entries are required.' });
+  const ptoCount = entries.filter(entry => entry.activity === 'Paid Time Off').length;
+  if (ptoCount > 10) return res.status(400).json({ success: false, error: 'A maximum of 10 PTO days is allowed per timesheet month.' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    for (const entry of entries) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(entry.date || '')) || !String(entry.activity || '').trim()) continue;
+      await client.query(`INSERT INTO coach_timesheet_entries (coach_name, period_month, entry_date, activity, notes, updated_at)
+        VALUES ($1, ($2 || '-01')::date, $3::date, $4, $5, NOW())
+        ON CONFLICT (coach_name, period_month, entry_date) DO UPDATE SET activity = EXCLUDED.activity, notes = EXCLUDED.notes, updated_at = NOW()`,
+        [coachName, month, entry.date, String(entry.activity).trim(), String(entry.notes || '').trim()]);
+    }
+    const hours = 173.33;
+    const periodParts = month.split('-').map(Number);
+    const startDate = new Date(Date.UTC(periodParts[0], periodParts[1] - 2, 26));
+    const endDate = new Date(Date.UTC(periodParts[0], periodParts[1] - 1, 25));
+    const periodDates = [];
+    for (const cursor = new Date(startDate); cursor <= endDate; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
+      if (cursor.getUTCDay() !== 0) periodDates.push(cursor.toISOString().slice(0, 10));
+    }
+    const filledDates = new Set(entries.filter(entry => periodDates.includes(entry.date) && String(entry.activity || '').trim()).map(entry => entry.date));
+    const workingDays = periodDates.length;
+    const unpaidActivity = entries.filter(entry => periodDates.includes(entry.date) && entry.activity === 'Unpaid Personal Time Off').length;
+    const unpaidDays = (workingDays - filledDates.size) + unpaidActivity;
+    const hoursPerDay = hours / workingDays;
+    const unpaidHours = unpaidDays * hoursPerDay;
+    const netHours = hours - unpaidHours;
+    await client.query(`INSERT INTO coach_timesheet_summaries
+      (coach_name, period_month, working_days, hours, hours_per_day, unpaid_days, unpaid_hours, net_hours, updated_at)
+      VALUES ($1, ($2 || '-01')::date, $3, $4, $5, $6, $7, $8, NOW())
+      ON CONFLICT (coach_name, period_month) DO UPDATE SET working_days=EXCLUDED.working_days, hours=EXCLUDED.hours,
+      hours_per_day=EXCLUDED.hours_per_day, unpaid_days=EXCLUDED.unpaid_days, unpaid_hours=EXCLUDED.unpaid_hours,
+      net_hours=EXCLUDED.net_hours, updated_at=NOW()`,
+      [coachName, month, workingDays, hours, hoursPerDay, unpaidDays, unpaidHours, netHours]);
+    await client.query('COMMIT');
+    return res.json({ success: true, summary: { coach_name: coachName, month, working_days: workingDays, hours, hours_per_day: hoursPerDay, unpaid_days: unpaidDays, unpaid_hours: unpaidHours, net_hours: netHours }, pto_used: ptoCount, pto_available: 10 - ptoCount });
+  } catch (err) { await client.query('ROLLBACK'); console.error('Timesheet save error:', err); return res.status(500).json({ success: false, error: 'Could not save timesheet.' }); }
+  finally { client.release(); }
 });
 
 app.get('/coach/vacation-report', async (req, res) => {
