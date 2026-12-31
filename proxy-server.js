@@ -2793,7 +2793,7 @@ app.get('/coach/timesheet/pto', async (req, res) => {
   try {
     const coachName = String(req.query.coach_name || '').trim();
     const month = String(req.query.month || '').trim();
-    const { rows } = await pool.query("SELECT COUNT(*)::int AS used FROM coach_timesheet_entries WHERE coach_name = $1 AND period_month = ($2 || '-01')::date AND activity = 'Paid Time Off'", [coachName, month]);
+    const { rows } = await pool.query("SELECT COUNT(*)::int AS used FROM coach_timesheet_entries WHERE coach_name = $1 AND EXTRACT(YEAR FROM period_month) = $2 AND activity = 'Paid Time Off'", [coachName, Number(String(month).slice(0, 4))]);
     return res.json({ success: true, used: rows[0]?.used || 0, available: Math.max(0, 10 - (rows[0]?.used || 0)) });
   } catch (err) { console.error('Timesheet PTO error:', err); return res.status(500).json({ success: false, error: 'Failed to calculate PTO.' }); }
 });
@@ -2810,6 +2810,8 @@ app.post('/coach/timesheet', async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const { rows: existingPtoRows } = await client.query("SELECT COUNT(*)::int AS used FROM coach_timesheet_entries WHERE coach_name = $1 AND EXTRACT(YEAR FROM period_month) = $2 AND period_month <> ($3 || '-01')::date AND activity = 'Paid Time Off'", [coachName, Number(month.slice(0, 4)), month]);
+    if ((existingPtoRows[0]?.used || 0) + ptoCount > 10) { await client.query('ROLLBACK'); return res.status(400).json({ success: false, error: 'This coach has reached the annual limit of 10 Paid Time Off days.' }); }
     for (const entry of entries) {
       const activities = normalizeActivities(entry);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(entry.date || '')) || !activities.length) continue;
