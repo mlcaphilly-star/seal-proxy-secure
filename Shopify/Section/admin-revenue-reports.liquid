@@ -30,16 +30,16 @@ document.addEventListener('DOMContentLoaded',()=>{
   let report=null;
   const money=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
   function render(){if(!report)return; const y=document.getElementById('revenueYear'),m=document.getElementById('revenueMonth'),c=document.getElementById('revenueCategory');
-    y.innerHTML=[reportYear-1,reportYear,reportYear+1,reportYear+2].map(v=>`<option>${v}</option>`).join('');
+    y.innerHTML=[reportYear-1,reportYear,reportYear+1,reportYear+2].map(v=>`<option value="${v}" ${v===reportYear?'selected':''}>${v}</option>`).join('');
     m.innerHTML='<option value="all">All months</option>'+report.months.map((v,i)=>`<option value="${i}">${v}</option>`).join('');
     c.innerHTML='<option value="all">All categories</option>'+report.groups.map((v,i)=>`<option value="${i}">${v}</option>`).join('');
     const t=document.createElement('table'); t.style.whiteSpace='nowrap'; const h=t.createTHead().insertRow(); report.columns.forEach(x=>{const th=document.createElement('th');th.textContent=x;h.appendChild(th)});
     const body=t.createTBody(); report.rows.forEach(([label,...vals])=>{const r=body.insertRow();const th=document.createElement('th');th.textContent=label;r.appendChild(th);vals.forEach(v=>r.insertCell().textContent=typeof v==='string'&&v.endsWith('%')||v==='N/A'?v:money.format(Number(v)))}); table.replaceChildren(t);
     const apply=()=>{const mi=m.value,ci=c.value;Array.from(t.rows).forEach((row,ri)=>Array.from(row.cells).forEach((cell,ci2)=>{if(ci2===0||ci2===row.cells.length-1)return;const z=ci2-1,month=Math.floor(z/(report.groups.length+1)),cat=z%(report.groups.length+1);cell.hidden=(mi!=='all'&&month!==Number(mi))||(ci!=='all'&&cat!==Number(ci));}));Array.from(body.rows).forEach(row=>{if(row.cells[0].textContent==='% Change')return;let total=0;Array.from(row.cells).slice(1,-1).forEach((cell,i)=>{const z=i,cat=z%(report.groups.length+1),isTotal=cat===report.groups.length;if(!cell.hidden&&(ci!=='all'||isTotal)){const n=Number(cell.textContent.replace(/[$,]/g,''));if(Number.isFinite(n))total+=n;}});row.cells[row.cells.length-1].textContent=money.format(total)});};
-    m.onchange=apply;c.onchange=apply;y.onchange=async()=>{try{await load()}catch(e){status.textContent=e.message}};apply();
+    m.onchange=apply;c.onchange=apply;y.onchange=async()=>{try{await load(y.value)}catch(e){status.textContent=e.message}};apply();
   }
   let reportYear=new Date().getFullYear();
-  async function load(){const response=await fetch(B+'/admin/coaching-payment-report?format=json&year='+encodeURIComponent(document.getElementById('revenueYear').value||reportYear)+'&key='+encodeURIComponent(key()));if(!response.ok)throw Error('Could not load the revenue report.');report=await response.json();reportYear=Number(String(report.months[0]).slice(-4));render();filters.hidden=false;document.getElementById('revenueDownload').hidden=false;}
+  async function load(yearOverride){const requestedYear=Number(yearOverride||reportYear);const response=await fetch(B+'/admin/coaching-payment-report?format=json&year='+encodeURIComponent(requestedYear)+'&key='+encodeURIComponent(key()));if(!response.ok)throw Error('Could not load the revenue report.');report=await response.json();reportYear=requestedYear;render();document.getElementById('revenueYear').value=String(requestedYear);filters.hidden=false;document.getElementById('revenueDownload').hidden=false;}
   const savedKey=localStorage.getItem('adminReportKey'); if(savedKey)document.getElementById('revenueAdminKey').value=savedKey;
   document.getElementById('revenueUseKey').onclick=async()=>{localStorage.setItem('adminReportKey',key());status.style.color='#047857';status.textContent='Key saved for this browser session.';try{await load();}catch(e){status.style.color='#b91c1c';status.textContent=e.message}};
   document.getElementById('revenueLoad').onclick=async()=>{try{await load();}catch(e){status.textContent=e.message}};
