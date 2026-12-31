@@ -16,3 +16,4 @@ document.addEventListener('DOMContentLoaded',async()=>{const B='https://seal-pro
 </style>
 <script>document.addEventListener('DOMContentLoaded',()=>{const heading=document.querySelector('#tsForm')?.closest('section')?.querySelector('h1'),status=document.getElementById('tsStatus');if(heading&&status)heading.insertAdjacentElement('afterend',status)});</script>
 <script>setTimeout(()=>{const s=document.getElementById('tsStatus'),h=document.querySelector('h1');if(s&&h)h.parentNode.insertBefore(s,h.nextSibling)},1000);</script>
+<script>document.addEventListener('DOMContentLoaded',()=>{const name=document.getElementById('tsName'),form=document.getElementById('tsForm'),summary=document.getElementById('tsSummary');const toggle=()=>{const visible=Boolean(name?.value);if(form)form.style.display=visible?'block':'none';if(summary)summary.style.display=visible?'block':'none'};name?.addEventListener('change',toggle);toggle()});</script>
