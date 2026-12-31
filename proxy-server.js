@@ -2841,7 +2841,10 @@ app.post('/coach/timesheet', async (req, res) => {
     for (const cursor = new Date(startDate); cursor <= endDate; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
       if (cursor.getUTCDay() !== 0) periodDates.push(cursor.toISOString().slice(0, 10));
     }
-    const filledDates = new Set(entries.filter(entry => periodDates.includes(entry.date) && String(entry.activity || '').trim()).map(entry => entry.date));
+    const { rows: holidayRows } = await client.query('SELECT from_date::text, to_date::text FROM holidays WHERE to_date >= $1::date AND from_date <= $2::date', [periodDates[0], periodDates[periodDates.length - 1]]);
+    const holidayDates = new Set();
+    holidayRows.forEach(holiday => { for (const date of getDateRange(holiday.from_date, holiday.to_date)) if (periodDates.includes(date)) holidayDates.add(date); });
+    const filledDates = new Set([...holidayDates, ...entries.filter(entry => periodDates.includes(entry.date) && String(entry.activity || '').trim()).map(entry => entry.date)]);
     const workingDays = periodDates.length;
     const unpaidActivity = entries.filter(entry => periodDates.includes(entry.date) && normalizeActivities(entry).includes('Unpaid Personal Time Off')).length;
     const unpaidDays = (workingDays - filledDates.size) + unpaidActivity;
