@@ -2928,7 +2928,7 @@ app.post('/coach/timesheet/submit', async (req, res) => {
 
 app.get('/admin/timesheets/pending', async (req, res) => {
   if (!requireAdminKey(req, res)) return;
-  try { const { rows } = await pool.query("SELECT coach_name, period_month::text AS month, submitted_at, status, rejection_comments FROM coach_timesheet_headers WHERE status IN ('submitted','rejected') ORDER BY submitted_at DESC NULLS LAST, updated_at DESC"); return res.json({ success: true, timesheets: rows }); }
+  try { const { rows } = await pool.query("SELECT h.coach_name, h.period_month::text AS month, h.submitted_at, h.status, h.rejection_comments, s.hours, s.net_hours FROM coach_timesheet_headers h LEFT JOIN coach_timesheet_summaries s ON s.coach_name=h.coach_name AND s.period_month=h.period_month WHERE h.status IN ('submitted','rejected') ORDER BY h.submitted_at DESC NULLS LAST, h.updated_at DESC"); return res.json({ success: true, timesheets: rows }); }
   catch (err) { return res.status(500).json({ success: false, error: 'Failed to load pending timesheets.' }); }
 });
 
