@@ -2853,6 +2853,11 @@ app.post('/coach/timesheet', async (req, res) => {
     if (lockedRows.length) { await client.query('ROLLBACK'); return res.status(400).json({ success: false, error: 'This timesheet has already been submitted and is locked.' }); }
     const { rows: existingPtoRows } = await client.query("SELECT COUNT(*)::int AS used FROM coach_timesheet_entries WHERE coach_name = $1 AND EXTRACT(YEAR FROM period_month) = $2 AND period_month <> ($3 || '-01')::date AND activity = 'Paid Time Off'", [coachName, Number(month.slice(0, 4)), month]);
     if ((existingPtoRows[0]?.used || 0) + ptoCount > 10) { await client.query('ROLLBACK'); return res.status(400).json({ success: false, error: 'This coach has reached the annual limit of 10 Paid Time Off days.' }); }
+    const headerResult = await client.query(`INSERT INTO coach_timesheet_headers (coach_name, period_month, status, submitted_by, submitted_at, created_by, updated_by)
+      VALUES ($1, ($2 || '-01')::date, $3, $1, CASE WHEN $3='submitted' THEN NOW() ELSE NULL END, $1, $1)
+      ON CONFLICT (coach_name, period_month) DO UPDATE SET status=EXCLUDED.status, submitted_by=CASE WHEN EXCLUDED.status='submitted' THEN EXCLUDED.submitted_by ELSE coach_timesheet_headers.submitted_by END, submitted_at=CASE WHEN EXCLUDED.status='submitted' THEN NOW() ELSE coach_timesheet_headers.submitted_at END, updated_by=$1, updated_at=NOW()
+      RETURNING timesheet_id`, [coachName, month, submit ? 'submitted' : 'draft']);
+    const timesheetId = headerResult.rows[0].timesheet_id;
     for (const entry of entries) {
       const activities = normalizeActivities(entry);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(entry.date || '')) || !activities.length) continue;
